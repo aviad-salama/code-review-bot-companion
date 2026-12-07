@@ -37,6 +37,7 @@ export default [
       'no-console': 'off',
       'no-plusplus': 'off',
       'no-restricted-syntax': 'off',
+      'no-restricted-exports': 'off',
     },
   },
 ];

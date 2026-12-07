@@ -1,0 +1,43 @@
+import { Link, useLocation } from 'react-router-dom';
+import { ChevronRight, Home } from 'lucide-react';
+
+const ROUTE_LABELS: Record<string, string> = {
+  reviews: 'Reviews',
+  summary: 'Final Summary',
+};
+
+export function Breadcrumbs() {
+  const { pathname } = useLocation();
+  const segments = pathname.split('/').filter(Boolean);
+
+  return (
+    <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-400">
+      <Link
+        to="/"
+        className="flex items-center gap-1 hover:text-slate-100 transition-colors"
+      >
+        <Home className="w-3.5 h-3.5" />
+        <span>Dashboard</span>
+      </Link>
+
+      {segments.map((segment, index) => {
+        const path = `/${segments.slice(0, index + 1).join('/')}`;
+        const isLast = index === segments.length - 1;
+        const label = ROUTE_LABELS[segment] ?? segment;
+
+        return (
+          <span key={path} className="flex items-center gap-2">
+            <ChevronRight className="w-3.5 h-3.5 text-slate-600" />
+            {isLast ? (
+              <span className="text-slate-100 font-medium">{label}</span>
+            ) : (
+              <Link to={path} className="hover:text-slate-100 transition-colors">
+                {label}
+              </Link>
+            )}
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
