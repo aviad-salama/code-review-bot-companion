@@ -12,7 +12,7 @@ const compat = new FlatCompat({
 });
 
 export default [
-  { ignores: ['dist', 'eslint.config.js', 'vite.config.ts'] },
+  { ignores: ['dist', 'eslint.config.js', 'vite.config.ts','src/components/ui/**', 'src/lib/**' ] },
 
   ...compat.config({
     extends: [
@@ -20,9 +20,11 @@ export default [
       'airbnb-typescript',
       'airbnb/hooks',
     ],
+    // Enable type-aware lint rules using the frontend TypeScript configuration.
     parserOptions: {
       project: './tsconfig.json',
       tsconfigRootDir: __dirname,
+      warnOnUnsupportedTypeScriptVersion: false,
     },
   }),
 

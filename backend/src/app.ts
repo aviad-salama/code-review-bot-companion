@@ -1,8 +1,10 @@
+/** Configures middleware and starts the Express API server. */
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import apiRoutes from './routes/index.js';
 
+// Load environment variables before reading the server configuration.
 dotenv.config();
 
 const app = express();

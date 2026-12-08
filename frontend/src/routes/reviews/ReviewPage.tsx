@@ -7,6 +7,7 @@ import {
   CardTitle,
 } from '../../components/ui/card';
 
+/** Shows the placeholder workspace for the review selected by the URL. */
 export function ReviewPage() {
   const { reviewId } = useParams();
 

@@ -7,6 +7,7 @@ import {
   CardTitle,
 } from '../../../components/ui/card';
 
+/** Shows the placeholder summary page for the review selected by the URL. */
 export function SummaryPage() {
   const { reviewId } = useParams();
 

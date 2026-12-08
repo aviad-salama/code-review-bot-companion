@@ -4,6 +4,7 @@ import { Badge } from '../ui/badge';
 import { useHealthCheck } from '../../hooks';
 import { Breadcrumbs } from './Breadcrumbs';
 
+/** Renders the shared page frame and reports API health in the header. */
 export function AppLayout() {
   const { isSuccess, isLoading, isError } = useHealthCheck();
 

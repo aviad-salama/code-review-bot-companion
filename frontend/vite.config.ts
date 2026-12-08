@@ -12,6 +12,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Forward API calls to the local backend during frontend development.
     proxy: {
       '/api': {
         target: 'http://localhost:3001',

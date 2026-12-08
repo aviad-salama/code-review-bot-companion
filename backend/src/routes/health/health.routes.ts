@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 
 const router = Router();
 
+// The frontend polls this endpoint to show the current API connection status.
 router.get('/', (_req: Request, res: Response) => {
   res.json({
     status: 'ok',

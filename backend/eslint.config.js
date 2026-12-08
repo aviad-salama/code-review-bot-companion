@@ -18,9 +18,11 @@ export default [
       'airbnb-base',
       'airbnb-typescript/base',
     ],
+    // Enable type-aware lint rules using the backend TypeScript configuration.
     parserOptions: {
       project: './tsconfig.json',
       tsconfigRootDir: __dirname,
+      warnOnUnsupportedTypeScriptVersion: false,
     },
   }),
 

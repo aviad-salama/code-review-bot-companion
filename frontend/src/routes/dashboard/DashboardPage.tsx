@@ -9,6 +9,7 @@ import {
   CardTitle,
 } from '../../components/ui/card';
 
+/** Shows the dashboard and links to the current demo review workspace. */
 export function DashboardPage() {
   const navigate = useNavigate();
 

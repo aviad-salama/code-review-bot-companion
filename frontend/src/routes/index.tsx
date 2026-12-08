@@ -4,6 +4,7 @@ import { DashboardPage } from './dashboard';
 import { ReviewPage } from './reviews';
 import { SummaryPage } from './reviews/summary';
 
+/** Maps application URLs to pages and redirects unknown paths to the dashboard. */
 export function AppRoutes() {
   return (
     <Routes>

@@ -6,6 +6,7 @@ const ROUTE_LABELS: Record<string, string> = {
   summary: 'Final Summary',
 };
 
+/** Builds breadcrumb links from the current route path. */
 export function Breadcrumbs() {
   const { pathname } = useLocation();
   const segments = pathname.split('/').filter(Boolean);

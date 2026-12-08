@@ -1,36 +1,93 @@
 # Code Review Bot Companion
 
-## Overview
+Code Review Bot Companion is a web application in development that aims to help reviewers assess code changes against a consistent set of software quality criteria. The planned workflow combines automated findings with reviewer input.
 
-Code review is an essential part of software development, but it is time-consuming and prone to human error. Traditional static analysis tools focus mainly on basic syntax and style rules, failing to evaluate deeper aspects such as business logic, modularity, security, and readability. Moreover, due to cognitive load and blind spots, human reviewers often miss subtle flaws during manual inspection. Therefore, there is a need for an AI code review bot that accompanies the reviewer, points out issues they might not have noticed on their own, and evaluates code changes according to 13 defined quality criteria with practical improvement suggestions.
+## Project status
 
-## Evaluation Criteria
+The project is an early prototype. The frontend currently provides a dashboard, demo review routes, and a backend connection indicator. The backend currently exposes a health-check endpoint. Code upload, repository integration, AI-generated findings, and review summaries are not implemented yet.
 
-The review companion inspects pull requests and code changes across 13 software engineering criteria:
+## Quality criteria
 
-1. **Implementation:** Verifying that the code fulfills the functional requirements.
-2. **Efficiency:** Identifying opportunities to improve algorithmic and resource efficiency.
-3. **Simplicity:** Ensuring the code avoids unnecessary complexity.
-4. **Modularity:** Checking for proper separation of concerns and reusable components.
-5. **Bugs and Errors:** Detecting logical flaws and runtime defects.
-6. **Error Handling:** Evaluating exception handling and edge-case resilience.
-7. **Testing:** Assessing test coverage and testability of the changes.
-8. **Usability:** Reviewing interface clarity and ease of integration.
-9. **Documentation:** Checking comments, docstrings, and clarity of explanations.
-10. **Ethics and Transparency:** Ensuring fair, transparent, and explainable review feedback.
-11. **Security:** Identifying potential vulnerabilities and unsafe coding practices.
-12. **Performance:** Evaluating execution speed and memory usage impact.
-13. **Readability:** Checking naming conventions, formatting, and overall code clarity.
+The planned review process covers these 13 criteria:
 
-## Keywords
+1. **Implementation** - Does the change meet its functional requirements?
+2. **Efficiency** - Can it use time and system resources more effectively?
+3. **Simplicity** - Does it avoid unnecessary complexity?
+4. **Modularity** - Are responsibilities separated into clear, reusable parts?
+5. **Bugs and errors** - Could the change cause incorrect results or runtime failures?
+6. **Error handling** - Does it handle failures and edge cases appropriately?
+7. **Testing** - Are the changes adequately tested and easy to test?
+8. **Usability** - Is the change clear and easy for users or other developers to use?
+9. **Documentation** - Are important behavior and decisions explained clearly?
+10. **Ethics and transparency** - Is review feedback fair and understandable?
+11. **Security** - Does the change avoid unsafe behavior and common security risks?
+12. **Performance** - Does the change have an acceptable impact on speed and memory use?
+13. **Readability** - Is the code easy to understand and maintain?
 
-Code Review, LLMs, AI Agents, Software Quality, Human-in-the-Loop
+## Project structure
 
-## Project Status
+- `backend/` - Express API and its TypeScript configuration.
+- `frontend/` - React application, routes, shared components, and Vite configuration.
+- `README.md` - Project overview, setup, and development commands.
 
-Initial research, literature review, and system architecture design.
+The frontend runs on port `5173` and proxies `/api` requests to the backend on port `3001`.
 
-## Team
+## Prerequisites
 
-* **Students:** [Aviad Salama], [Michael Bonder]
-* **Supervisor:** [Nataly Levi]
+- Node.js and npm.
+
+## Setup
+
+Install dependencies from the repository root:
+
+```sh
+npm install
+npm install --prefix backend
+npm install --prefix frontend
+```
+
+The backend reads `PORT` and `CLIENT_URL` from its environment. Both variables have local defaults (`3001` and `http://localhost:5173`). To override them, create `backend/.env`:
+
+```dotenv
+PORT=3001
+CLIENT_URL=http://localhost:5173
+```
+
+Keep local environment files out of version control.
+
+## Run locally
+
+From the repository root, start the frontend and backend together:
+
+```sh
+npm start
+```
+
+Open `http://localhost:5173` in a browser. The backend health endpoint is available at `http://localhost:3001/api/health`.
+
+## Build and lint
+
+Run the TypeScript and frontend production builds:
+
+```sh
+npm run build
+```
+
+Run ESLint for both applications:
+
+```sh
+npm run lint
+```
+
+## Frontend routes
+
+- `/` - Dashboard with an entry point to the demo review.
+- `/reviews/:reviewId` - Review workspace placeholder.
+- `/reviews/:reviewId/summary` - Review summary placeholder.
+
+The wildcard route redirects to the dashboard.
+
+## Project team
+
+- **Students:** Aviad Salama and Michael Bonder
+- **Supervisor:** Nataly Levi

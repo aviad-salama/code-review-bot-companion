@@ -4,6 +4,7 @@ import { AppRoutes } from './routes';
 
 const queryClient = new QueryClient();
 
+/** Provides shared query caching and browser routing to every application page. */
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
