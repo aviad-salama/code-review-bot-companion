@@ -51,7 +51,12 @@ function Button({
 VariantProps<typeof buttonVariants> & {
   asChild?: boolean
 }) {
-  const Comp = asChild ? Slot.Root : 'button';
+let Comp: React.ElementType;
+if (asChild) {
+  Comp = Slot.Root;
+} else {
+  Comp = 'button';
+}
 
   return (
     <Comp

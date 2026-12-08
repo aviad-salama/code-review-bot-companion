@@ -34,7 +34,12 @@ function Badge({
   ...props
 }: React.ComponentProps<'span'> &
 VariantProps<typeof badgeVariants> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot.Root : 'span';
+  let Comp: React.ElementType;
+  if (asChild) {
+    Comp = Slot.Root;
+  } else {
+    Comp = 'span';
+  }
 
   return (
     <Comp

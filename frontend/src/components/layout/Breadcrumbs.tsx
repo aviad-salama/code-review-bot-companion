@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronRight, Home } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 const ROUTE_LABELS: Record<string, string> = {
   reviews: 'Reviews',
@@ -26,16 +27,21 @@ export function Breadcrumbs() {
         const isLast = index === segments.length - 1;
         const label = ROUTE_LABELS[segment] ?? segment;
 
+        let breadcrumb: ReactNode;
+        if (isLast) {
+          breadcrumb = <span className="text-slate-100 font-medium">{label}</span>;
+        } else {
+          breadcrumb = (
+            <Link to={path} className="hover:text-slate-100 transition-colors">
+              {label}
+            </Link>
+          );
+        }
+
         return (
           <span key={path} className="flex items-center gap-2">
             <ChevronRight className="w-3.5 h-3.5 text-slate-600" />
-            {isLast ? (
-              <span className="text-slate-100 font-medium">{label}</span>
-            ) : (
-              <Link to={path} className="hover:text-slate-100 transition-colors">
-                {label}
-              </Link>
-            )}
+            {breadcrumb}
           </span>
         );
       })}
