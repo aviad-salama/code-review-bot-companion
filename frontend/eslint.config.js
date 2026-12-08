@@ -52,6 +52,11 @@ export default [
       'no-restricted-exports': 'off',
       'no-plusplus': 'off',
       'no-restricted-syntax': 'off',
+      // Input renders a native input and is valid inside a label.
+      'jsx-a11y/label-has-associated-control': [
+        'error',
+        { controlComponents: ['Input'] },
+      ],
     },
   },
 ];

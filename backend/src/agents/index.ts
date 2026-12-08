@@ -1,11 +1,17 @@
-export { preprocessCodebase } from './preprocessor.js';
-export type { NumberedSourceFile, RawSourceFile } from './preprocessor.js';
+export { preprocessCodebase } from './ingestion/index.js';
+export type { NumberedSourceFile, RawSourceFile } from './ingestion/index.js';
 
-export { runCodeInspection } from './inspector.js';
+export { runCodeInspection } from './inspection/index.js';
 export type {
   CriterionEvaluation,
   CriterionFinding,
-  FindingSeverity,
-} from './inspector.js';
+  InspectionOutput,
+} from './inspection/index.js';
+
+export { generateStructuredJson } from './geminiClient.js';
+export type {
+  StructuredGenerationOptions,
+  StructuredGenerationResult,
+} from './geminiClient.js';
 
 export { calculateOverallScore } from './scorer.js';

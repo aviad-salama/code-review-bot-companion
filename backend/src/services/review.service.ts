@@ -9,6 +9,7 @@ import type { CriterionEvaluation, RawSourceFile } from '../agents/index.js';
 export interface ReviewSession {
   id: string;
   projectName: string;
+  modelUsed: string;
   analyzedFilesCount: number;
   analyzedFilePaths: string[];
   overallScore: number;
@@ -28,16 +29,17 @@ export async function createReviewSession(
     throw new Error('No supported source code files found in the uploaded folder.');
   }
 
-  const evaluations = await runCodeInspection(preprocessed);
-  const overallScore = calculateOverallScore(evaluations);
+  const inspection = await runCodeInspection(preprocessed);
+  const overallScore = calculateOverallScore(inspection.evaluations);
 
   const session: ReviewSession = {
     id: randomUUID(),
     projectName,
+    modelUsed: inspection.modelUsed,
     analyzedFilesCount: preprocessed.length,
     analyzedFilePaths: preprocessed.map((f) => f.path),
     overallScore,
-    evaluations,
+    evaluations: inspection.evaluations,
     createdAt: new Date().toISOString(),
   };
 
