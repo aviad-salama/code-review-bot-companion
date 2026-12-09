@@ -2,8 +2,10 @@ import { Type } from '@google/genai';
 import type { Schema } from '@google/genai';
 import { z } from 'zod';
 import {
+  CRITERION_ID,
   CRITERION_STATUS,
   FINDING_SEVERITY,
+  QUALITY_CRITERIA,
 } from '../../config/index.js';
 import type { CriterionId } from '../../config/index.js';
 
@@ -29,7 +31,6 @@ export const criterionFindingSchema = z.object({
 });
 
 export const rawCriterionEvaluationSchema = z.object({
-  criterionId: z.string(),
   score: z.number().nullable(),
   status: z.enum(STATUS_VALUES),
   summary: z.string(),
@@ -37,11 +38,24 @@ export const rawCriterionEvaluationSchema = z.object({
 });
 
 export const geminiInspectionResponseSchema = z.object({
-  evaluations: z.array(rawCriterionEvaluationSchema),
+  [CRITERION_ID.IMPLEMENTATION]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.BUGS_AND_ERRORS]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.SECURITY]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.ERROR_HANDLING]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.EFFICIENCY]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.PERFORMANCE]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.MODULARITY]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.TESTING]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.READABILITY]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.SIMPLICITY]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.DOCUMENTATION]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.USABILITY]: rawCriterionEvaluationSchema,
+  [CRITERION_ID.ETHICS_AND_TRANSPARENCY]: rawCriterionEvaluationSchema,
 });
 
 export type CriterionFinding = z.infer<typeof criterionFindingSchema>;
 export type RawCriterionEvaluation = z.infer<typeof rawCriterionEvaluationSchema>;
+export type GeminiInspectionResponse = z.infer<typeof geminiInspectionResponseSchema>;
 
 /** Extends the base criterion evaluation with rubric metadata from config. */
 export interface CriterionEvaluation extends RawCriterionEvaluation {
@@ -79,38 +93,50 @@ export const criterionFindingApiSchema: Schema = {
   ],
 };
 
-/** JSON Schema passed to the Gemini API to enforce structured inspection output. */
-export const geminiInspectionApiSchema: Schema = {
+const singleCriterionApiSchema: Schema = {
   type: Type.OBJECT,
   properties: {
-    evaluations: {
+    score: {
+      type: Type.NUMBER,
+      nullable: true,
+      description: 'Score from 0 to 10, or null if not_applicable.',
+    },
+    status: {
+      type: Type.STRING,
+      enum: [...STATUS_VALUES],
+    },
+    summary: {
+      type: Type.STRING,
+      description: 'Concise 1-2 sentence assessment for this criterion.',
+    },
+    findings: {
       type: Type.ARRAY,
-      description: 'Evaluation results for all 13 code quality criteria.',
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          criterionId: { type: Type.STRING },
-          score: {
-            type: Type.NUMBER,
-            nullable: true,
-            description: 'Score from 0 to 10, or null if not_applicable.',
-          },
-          status: {
-            type: Type.STRING,
-            enum: [...STATUS_VALUES],
-          },
-          summary: {
-            type: Type.STRING,
-            description: 'Short overall assessment for this criterion.',
-          },
-          findings: {
-            type: Type.ARRAY,
-            items: criterionFindingApiSchema,
-          },
-        },
-        required: ['criterionId', 'score', 'status', 'summary', 'findings'],
-      },
+      description: 'Up to 3 most impactful findings for this criterion.',
+      items: criterionFindingApiSchema,
     },
   },
-  required: ['evaluations'],
+  required: ['score', 'status', 'summary', 'findings'],
 };
+
+function buildInspectionApiSchema(): Schema {
+  const properties: Record<string, Schema> = {};
+  const required: string[] = [];
+
+  for (const criterion of QUALITY_CRITERIA) {
+    properties[criterion.id] = singleCriterionApiSchema;
+    required.push(criterion.id);
+  }
+
+  return {
+    type: Type.OBJECT,
+    description: 'Evaluation results keyed by all 13 required code quality criterion IDs.',
+    properties,
+    required,
+  };
+}
+
+/**
+ * JSON Schema passed to the Gemini API. Using 13 required object keys instead of
+ * a variable-length array prevents lightweight models from omitting criteria.
+ */
+export const geminiInspectionApiSchema: Schema = buildInspectionApiSchema();

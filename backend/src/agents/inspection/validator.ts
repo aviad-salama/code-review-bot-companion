@@ -3,7 +3,7 @@ import type { NumberedSourceFile } from '../ingestion/index.js';
 import type {
   CriterionEvaluation,
   CriterionFinding,
-  RawCriterionEvaluation,
+  GeminiInspectionResponse,
 } from './schema.js';
 
 function resolveAnalyzedFile(
@@ -77,33 +77,15 @@ export function clampScore(score: number | null): number | null {
 }
 
 /**
- * Aligns raw model evaluations to the 13 configured criteria, verifies file and line
- * bounds, and enforces consistency between findings, status, and numeric score.
+ * Aligns validated model evaluations to the 13 configured criteria, verifies file and
+ * line bounds, and enforces consistency between findings, status, and numeric score.
  */
 export function sanitizeInspectionEvaluations(
-  rawEvaluations: RawCriterionEvaluation[],
+  rawEvaluations: GeminiInspectionResponse,
   files: NumberedSourceFile[],
 ): CriterionEvaluation[] {
-  const byId = new Map<string, RawCriterionEvaluation>();
-  for (const item of rawEvaluations) {
-    byId.set(item.criterionId, item);
-  }
-
   return QUALITY_CRITERIA.map((criterion): CriterionEvaluation => {
-    const match = byId.get(criterion.id);
-
-    if (!match) {
-      console.warn(`Model omitted criterion "${criterion.id}" in inspection output.`);
-      return {
-        criterionId: criterion.id,
-        criterionName: criterion.name,
-        weight: criterion.weight,
-        score: null,
-        status: CRITERION_STATUS.NOT_APPLICABLE,
-        summary: 'Criterion was not returned by the model in this inspection pass.',
-        findings: [],
-      };
-    }
+    const match = rawEvaluations[criterion.id];
 
     if (match.status === CRITERION_STATUS.NOT_APPLICABLE) {
       return {

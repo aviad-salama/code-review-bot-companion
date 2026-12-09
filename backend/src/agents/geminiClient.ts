@@ -6,6 +6,9 @@ const DEFAULT_FALLBACK_MODELS = [
   'gemini-3.5-flash-lite',
 ] as const;
 
+const PRIMARY_MODEL_TIMEOUT_MS = 40_000;
+const FINAL_MODEL_TIMEOUT_MS = 60_000;
+
 export interface StructuredGenerationOptions {
   prompt: string;
   responseSchema: Schema;
@@ -30,6 +33,36 @@ function getCandidateModels(): string[] {
   }
 
   return Array.from(new Set(candidates));
+}
+
+function describeError(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message.slice(0, 240);
+  }
+  return String(error).slice(0, 240);
+}
+
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  modelName: string,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const seconds = Math.round(timeoutMs / 1000);
+      reject(new Error(`Model ${modelName} timed out after ${seconds}s.`));
+    }, timeoutMs);
+
+    promise
+      .then((value) => {
+        clearTimeout(timer);
+        resolve(value);
+      })
+      .catch((err: unknown) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
 }
 
 async function executeWithFallback(
@@ -58,14 +91,26 @@ async function executeWithFallback(
     config.systemInstruction = options.systemInstruction;
   }
 
+  const hasFallback = index + 1 < models.length;
+  let timeoutMs = FINAL_MODEL_TIMEOUT_MS;
+  if (hasFallback) {
+    timeoutMs = PRIMARY_MODEL_TIMEOUT_MS;
+  }
+
+  const startedAt = Date.now();
+
   try {
-    const response = await ai.models.generateContent({
+    const requestPromise = ai.models.generateContent({
       model: modelName,
       contents: options.prompt,
       config,
     });
 
+    const response = await withTimeout(requestPromise, timeoutMs, modelName);
+    const elapsedSeconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+
     if (response.text) {
+      console.log(`Model ${modelName} responded in ${elapsedSeconds}s.`);
       return {
         text: response.text,
         modelUsed: modelName,
@@ -74,17 +119,24 @@ async function executeWithFallback(
 
     throw new Error(`Model ${modelName} returned an empty response.`);
   } catch (error) {
-    if (index + 1 < models.length) {
-      console.warn(`Model ${modelName} failed, falling back to ${models[index + 1]}...`);
+    const elapsedSeconds = ((Date.now() - startedAt) / 1000).toFixed(1);
+    const reason = describeError(error);
+
+    if (hasFallback) {
+      console.warn(
+        `Model ${modelName} failed after ${elapsedSeconds}s (${reason}). Falling back to ${models[index + 1]}...`,
+      );
       return executeWithFallback(ai, models, options, index + 1);
     }
+
+    console.error(`Final model ${modelName} failed after ${elapsedSeconds}s (${reason}).`);
     throw error;
   }
 }
 
 /**
- * Calls Gemini with structured JSON output and automatic fallback across
- * configured models when transient rate-limit or availability errors occur.
+ * Calls Gemini with structured JSON output, per-model timeouts, and automatic
+ * fallback across configured models when transient errors occur.
  */
 export async function generateStructuredJson(
   options: StructuredGenerationOptions,
