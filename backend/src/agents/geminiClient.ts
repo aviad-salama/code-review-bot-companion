@@ -1,14 +1,15 @@
 import { GoogleGenAI } from '@google/genai';
-import type { Schema } from '@google/genai';
+import type { GenerateContentConfig, Schema } from '@google/genai';
 
 const DEFAULT_FALLBACK_MODELS = [
-  'gemini-3.5-flash-lite',
   'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
 ] as const;
 
 export interface StructuredGenerationOptions {
   prompt: string;
   responseSchema: Schema;
+  systemInstruction?: string;
   temperature?: number;
 }
 
@@ -47,15 +48,21 @@ async function executeWithFallback(
     temperature = options.temperature;
   }
 
+  const config: GenerateContentConfig = {
+    temperature,
+    responseMimeType: 'application/json',
+    responseSchema: options.responseSchema,
+  };
+
+  if (options.systemInstruction) {
+    config.systemInstruction = options.systemInstruction;
+  }
+
   try {
     const response = await ai.models.generateContent({
       model: modelName,
       contents: options.prompt,
-      config: {
-        temperature,
-        responseMimeType: 'application/json',
-        responseSchema: options.responseSchema,
-      },
+      config,
     });
 
     if (response.text) {

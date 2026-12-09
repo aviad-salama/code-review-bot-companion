@@ -32,11 +32,16 @@ function resolveAnalyzedFile(
   return undefined;
 }
 
-function sanitizeFindings(
+/** Verifies that every finding cites an existing analyzed file and valid line range. */
+export function sanitizeFindings(
   findings: CriterionFinding[],
-  filesByPath: Map<string, NumberedSourceFile>,
   files: NumberedSourceFile[],
 ): CriterionFinding[] {
+  const filesByPath = new Map<string, NumberedSourceFile>();
+  for (const file of files) {
+    filesByPath.set(file.path, file);
+  }
+
   const verified: CriterionFinding[] = [];
 
   for (const finding of findings) {
@@ -53,13 +58,16 @@ function sanitizeFindings(
         startLine: clampedStart,
         endLine: clampedEnd,
       });
+    } else {
+      console.warn(`Dropped finding referencing unanalyzed file path: "${finding.file}"`);
     }
   }
 
   return verified;
 }
 
-function clampScore(score: number | null): number | null {
+/** Clamps a numeric criterion score to the 0-10 rubric scale. */
+export function clampScore(score: number | null): number | null {
   if (score === null) {
     return null;
   }
@@ -69,8 +77,8 @@ function clampScore(score: number | null): number | null {
 }
 
 /**
- * Aligns raw model evaluations to the 13 configured criteria and verifies
- * that every finding references an existing file and valid line range.
+ * Aligns raw model evaluations to the 13 configured criteria, verifies file and line
+ * bounds, and enforces consistency between findings, status, and numeric score.
  */
 export function sanitizeInspectionEvaluations(
   rawEvaluations: RawCriterionEvaluation[],
@@ -81,22 +89,18 @@ export function sanitizeInspectionEvaluations(
     byId.set(item.criterionId, item);
   }
 
-  const filesByPath = new Map<string, NumberedSourceFile>();
-  for (const file of files) {
-    filesByPath.set(file.path, file);
-  }
-
   return QUALITY_CRITERIA.map((criterion): CriterionEvaluation => {
     const match = byId.get(criterion.id);
 
     if (!match) {
+      console.warn(`Model omitted criterion "${criterion.id}" in inspection output.`);
       return {
         criterionId: criterion.id,
         criterionName: criterion.name,
         weight: criterion.weight,
-        score: 10,
-        status: CRITERION_STATUS.PASSED,
-        summary: 'No issues identified for this criterion.',
+        score: null,
+        status: CRITERION_STATUS.NOT_APPLICABLE,
+        summary: 'Criterion was not returned by the model in this inspection pass.',
         findings: [],
       };
     }
@@ -113,14 +117,23 @@ export function sanitizeInspectionEvaluations(
       };
     }
 
-    const verifiedFindings = sanitizeFindings(match.findings, filesByPath, files);
+    const verifiedFindings = sanitizeFindings(match.findings, files);
+    let finalStatus = match.status;
+    let finalScore = clampScore(match.score);
+
+    if (verifiedFindings.length > 0) {
+      finalStatus = CRITERION_STATUS.NEEDS_FIX;
+      if (finalScore === null || finalScore >= 10) {
+        finalScore = 9;
+      }
+    }
 
     return {
       criterionId: criterion.id,
       criterionName: criterion.name,
       weight: criterion.weight,
-      score: clampScore(match.score),
-      status: match.status,
+      score: finalScore,
+      status: finalStatus,
       summary: match.summary,
       findings: verifiedFindings,
     };

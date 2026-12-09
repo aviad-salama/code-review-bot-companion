@@ -1,2 +1,8 @@
 export { useHealthCheck } from './useHealthCheck';
-export { useAnalyzeCodebase, useReviewSession } from './useReview';
+export {
+  useAcceptBotVerdict,
+  useAnalyzeCodebase,
+  useOverrideCriterion,
+  useReviewSession,
+  useSendCriterionChat,
+} from './useReview';

@@ -7,13 +7,13 @@ import {
 } from '../../config/index.js';
 import type { CriterionId } from '../../config/index.js';
 
-const STATUS_VALUES = [
+export const STATUS_VALUES = [
   CRITERION_STATUS.NEEDS_FIX,
   CRITERION_STATUS.PASSED,
   CRITERION_STATUS.NOT_APPLICABLE,
 ] as const;
 
-const SEVERITY_VALUES = [
+export const SEVERITY_VALUES = [
   FINDING_SEVERITY.MINOR,
   FINDING_SEVERITY.MAJOR,
   FINDING_SEVERITY.CRITICAL,
@@ -55,6 +55,30 @@ export interface InspectionOutput {
   modelUsed: string;
 }
 
+/** Shared Gemini Schema for a single file-and-line finding. */
+export const criterionFindingApiSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    file: { type: Type.STRING },
+    startLine: { type: Type.INTEGER },
+    endLine: { type: Type.INTEGER },
+    severity: {
+      type: Type.STRING,
+      enum: [...SEVERITY_VALUES],
+    },
+    explanation: { type: Type.STRING },
+    suggestion: { type: Type.STRING },
+  },
+  required: [
+    'file',
+    'startLine',
+    'endLine',
+    'severity',
+    'explanation',
+    'suggestion',
+  ],
+};
+
 /** JSON Schema passed to the Gemini API to enforce structured inspection output. */
 export const geminiInspectionApiSchema: Schema = {
   type: Type.OBJECT,
@@ -81,28 +105,7 @@ export const geminiInspectionApiSchema: Schema = {
           },
           findings: {
             type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                file: { type: Type.STRING },
-                startLine: { type: Type.INTEGER },
-                endLine: { type: Type.INTEGER },
-                severity: {
-                  type: Type.STRING,
-                  enum: [...SEVERITY_VALUES],
-                },
-                explanation: { type: Type.STRING },
-                suggestion: { type: Type.STRING },
-              },
-              required: [
-                'file',
-                'startLine',
-                'endLine',
-                'severity',
-                'explanation',
-                'suggestion',
-              ],
-            },
+            items: criterionFindingApiSchema,
           },
         },
         required: ['criterionId', 'score', 'status', 'summary', 'findings'],

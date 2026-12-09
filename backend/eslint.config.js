@@ -36,6 +36,7 @@ export default [
       'import/extensions': 'off',
       curly: ['error', 'all'],
       'linebreak-style': 'off',
+      'eol-last': 'off',
       'no-console': 'off',
       'no-plusplus': 'off',
       'no-restricted-syntax': 'off',

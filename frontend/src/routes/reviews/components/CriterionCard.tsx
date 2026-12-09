@@ -12,10 +12,17 @@ import {
   CardTitle,
 } from '../../../components/ui/card';
 import { CRITERION_STATUS, FINDING_SEVERITY } from '../../../config';
-import type { CriterionEvaluation, FindingSeverity } from '../../../types';
+import type {
+  CriterionDiscussion,
+  CriterionEvaluation,
+  FindingSeverity,
+} from '../../../types';
+import { CriterionChatPanel } from './CriterionChatPanel';
 
 interface CriterionCardProps {
+  reviewId: string;
   evaluation: CriterionEvaluation;
+  discussion: CriterionDiscussion | undefined;
   index: number;
 }
 
@@ -30,8 +37,13 @@ function getSeverityBadgeClass(severity: FindingSeverity): string {
   }
 }
 
-/** Displays a single quality criterion evaluation along with its file-and-line findings. */
-export function CriterionCard({ evaluation, index }: CriterionCardProps) {
+/** Displays a single quality criterion evaluation along with its findings and debate panel. */
+export function CriterionCard({
+  reviewId,
+  evaluation,
+  discussion,
+  index,
+}: CriterionCardProps) {
   let scoreLabel = 'N/A';
   if (evaluation.score !== null) {
     scoreLabel = `${evaluation.score} / 10`;
@@ -48,7 +60,7 @@ export function CriterionCard({ evaluation, index }: CriterionCardProps) {
   }
 
   return (
-    <Card className="bg-slate-900/60 border-slate-800 text-slate-100">
+    <Card className="bg-slate-900/60 border-slate-800 text-slate-100 overflow-hidden">
       <CardHeader className="pb-3 flex flex-row items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
@@ -117,6 +129,12 @@ export function CriterionCard({ evaluation, index }: CriterionCardProps) {
           })}
         </CardContent>
       )}
+
+      <CriterionChatPanel
+        reviewId={reviewId}
+        evaluation={evaluation}
+        discussion={discussion}
+      />
     </Card>
   );
 }

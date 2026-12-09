@@ -18,16 +18,19 @@ import {
 import { Input } from '../../components/ui/input';
 import { useAnalyzeCodebase } from '../../hooks';
 import type { UploadableSourceFile } from '../../services';
+import type { FilteredOutFile } from '../../types';
 import { filterSelectedFolderFiles } from '../../utils';
 
 interface FolderSelectionState {
   files: UploadableSourceFile[];
-  skippedCount: number;
+  filteredOutFiles: FilteredOutFile[];
+  ignoredTotalCount: number;
 }
 
 const INITIAL_FOLDER_SELECTION: FolderSelectionState = {
   files: [],
-  skippedCount: 0,
+  filteredOutFiles: [],
+  ignoredTotalCount: 0,
 };
 
 /** Lets reviewers select a local project folder and launch a 13-criteria analysis. */
@@ -65,7 +68,8 @@ export function DashboardPage() {
     const filtered = filterSelectedFolderFiles(fileList);
     setFolderSelection({
       files: filtered.files,
-      skippedCount: filtered.skippedCount,
+      filteredOutFiles: filtered.filteredOutFiles,
+      ignoredTotalCount: filtered.ignoredTotalCount,
     });
 
     if (!projectName && filtered.detectedProjectName) {
@@ -84,14 +88,24 @@ export function DashboardPage() {
     }
 
     mutate(
-      { projectName: finalName, files: folderSelection.files },
+      {
+        projectName: finalName,
+        files: folderSelection.files,
+        filteredOutFiles: folderSelection.filteredOutFiles,
+      },
       {
         onSuccess: (session) => {
           navigate(`/reviews/${session.id}`);
         },
       },
     );
-  }, [folderSelection.files, mutate, navigate, projectName]);
+  }, [
+    folderSelection.files,
+    folderSelection.filteredOutFiles,
+    mutate,
+    navigate,
+    projectName,
+  ]);
 
   let errorMessage = '';
   if (isError && error instanceof Error) {
@@ -157,7 +171,7 @@ export function DashboardPage() {
               <span className="text-xs text-slate-300 bg-slate-800/80 px-3 py-1.5 rounded-md border border-slate-700">
                 {folderSelection.files.length} source files ready
                 {' '}
-                ({folderSelection.skippedCount} non-code/large files ignored)
+                ({folderSelection.ignoredTotalCount} non-code/boilerplate files filtered out)
               </span>
             )}
           </div>

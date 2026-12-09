@@ -14,3 +14,44 @@ export const FINDING_SEVERITY = {
 } as const;
 
 export type FindingSeverity = (typeof FINDING_SEVERITY)[keyof typeof FINDING_SEVERITY];
+
+export const CHAT_ROLE = {
+  USER: 'user',
+  ASSISTANT: 'assistant',
+} as const;
+
+export type ChatRole = (typeof CHAT_ROLE)[keyof typeof CHAT_ROLE];
+
+export const DEBATE_OUTCOME = {
+  OPEN: 'open',
+  IN_PROGRESS: 'in_progress',
+  CONSENSUS_UPDATED: 'consensus_updated',
+  CONSENSUS_KEPT: 'consensus_kept',
+  TURN_LIMIT_REACHED: 'turn_limit_reached',
+  REVIEWER_OVERRIDDEN: 'reviewer_overridden',
+} as const;
+
+export type DebateOutcome = (typeof DEBATE_OUTCOME)[keyof typeof DEBATE_OUTCOME];
+
+export const SKIP_REASON = {
+  TOKEN_BUDGET_EXCEEDED: 'token_budget_exceeded',
+} as const;
+
+export type SkipReason = (typeof SKIP_REASON)[keyof typeof SKIP_REASON];
+
+export const FILTER_REASON = {
+  IGNORED_DIRECTORY: 'ignored_directory',
+  UNSUPPORTED_EXTENSION: 'unsupported_extension',
+  STYLESHEET: 'stylesheet',
+  FILE_TOO_LARGE: 'file_too_large',
+  EMPTY_FILE: 'empty_file',
+  LOCKFILE: 'lockfile',
+  MINIFIED_OR_GENERATED: 'minified_or_generated',
+  UI_LIBRARY_BOILERPLATE: 'ui_library_boilerplate',
+  TOOLING_CONFIG: 'tooling_config',
+  UPLOAD_COUNT_LIMIT: 'upload_count_limit',
+} as const;
+
+export type FilterReason = (typeof FILTER_REASON)[keyof typeof FILTER_REASON];
+
+export const MAX_DEBATE_TURNS = 5;

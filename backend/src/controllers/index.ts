@@ -1,1 +1,7 @@
-export { analyzeCodebaseHandler, getReviewHandler } from './review.controller.js';
+export {
+  acceptCriterionHandler,
+  analyzeCodebaseHandler,
+  chatCriterionHandler,
+  getReviewHandler,
+  overrideCriterionHandler,
+} from './review.controller.js';

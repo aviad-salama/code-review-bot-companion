@@ -1,6 +1,31 @@
-import type { CriterionStatus, FindingSeverity } from '../config';
+import type {
+  ChatRole,
+  CriterionStatus,
+  DebateOutcome,
+  FilterReason,
+  FindingSeverity,
+  SkipReason,
+} from '../config';
 
-export type { CriterionStatus, FindingSeverity };
+export type {
+  ChatRole,
+  CriterionStatus,
+  DebateOutcome,
+  FilterReason,
+  FindingSeverity,
+  SkipReason,
+};
+
+export interface SkippedSourceFile {
+  path: string;
+  reason: SkipReason;
+}
+
+export interface FilteredOutFile {
+  path: string;
+  reason: FilterReason;
+  detail: string;
+}
 
 export interface CriterionFinding {
   file: string;
@@ -21,13 +46,41 @@ export interface CriterionEvaluation {
   findings: CriterionFinding[];
 }
 
+export interface ChatMessage {
+  id: string;
+  role: ChatRole;
+  content: string;
+  createdAt: string;
+}
+
+export interface CriterionDiscussion {
+  criterionId: string;
+  messages: ChatMessage[];
+  exchangeCount: number;
+  maxExchanges: number;
+  outcome: DebateOutcome;
+  isLocked: boolean;
+  overrideNote: string | null;
+}
+
+export interface CriterionOverridePayload {
+  status: CriterionStatus;
+  score: number | null;
+  summary?: string;
+  note?: string;
+}
+
 export interface ReviewSession {
   id: string;
   projectName: string;
   modelUsed: string;
   analyzedFilesCount: number;
   analyzedFilePaths: string[];
+  skippedFiles: SkippedSourceFile[];
+  filteredOutFiles: FilteredOutFile[];
+  initialOverallScore: number;
   overallScore: number;
   evaluations: CriterionEvaluation[];
+  discussions: Record<string, CriterionDiscussion>;
   createdAt: string;
 }

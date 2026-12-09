@@ -1,8 +1,11 @@
+import { FILTER_REASON, SKIP_REASON } from '../../config/index.js';
+import type { FilterReason, SkipReason } from '../../config/index.js';
 import {
+  MAX_SINGLE_FILE_BYTES,
   MAX_TOTAL_CHARACTERS,
+  evaluateFilePath,
   getFilePriority,
   isNotebookFile,
-  isSupportedFilePath,
   isWithinFileSizeLimit,
   normalizePath,
 } from './fileFilter.js';
@@ -19,6 +22,23 @@ export interface NumberedSourceFile {
   numberedContent: string;
 }
 
+export interface SkippedSourceFile {
+  path: string;
+  reason: SkipReason;
+}
+
+export interface FilteredOutFile {
+  path: string;
+  reason: FilterReason;
+  detail: string;
+}
+
+export interface PreprocessResult {
+  includedFiles: NumberedSourceFile[];
+  skippedFiles: SkippedSourceFile[];
+  filteredOutFiles: FilteredOutFile[];
+}
+
 interface PreparedCandidate {
   path: string;
   priority: number;
@@ -27,25 +47,47 @@ interface PreparedCandidate {
 
 /**
  * Filters, extracts notebook code, prioritizes core source files, prepends line numbers,
- * and enforces the total character budget before sending code to the AI agent.
+ * and separates budget-skipped files from filter-rejected files for full UI transparency.
  */
-export function preprocessCodebase(files: RawSourceFile[]): NumberedSourceFile[] {
+export function preprocessCodebase(files: RawSourceFile[]): PreprocessResult {
   const candidates: PreparedCandidate[] = [];
+  const skippedFiles: SkippedSourceFile[] = [];
+  const filteredOutFiles: FilteredOutFile[] = [];
 
   for (const file of files) {
     const normalizedPath = normalizePath(file.path);
+    const pathDecision = evaluateFilePath(normalizedPath);
 
-    if (isSupportedFilePath(normalizedPath)) {
+    if (!pathDecision.accepted) {
+      filteredOutFiles.push({
+        path: normalizedPath,
+        reason: pathDecision.reason,
+        detail: pathDecision.detail,
+      });
+    } else {
       let usableContent: string | null = file.content;
-      // Extract code cells before enforcing byte size limit,
-      // so embedded base64 outputs do not reject valid notebooks.
+
       if (isNotebookFile(normalizedPath)) {
         usableContent = extractNotebookCode(file.content);
       }
 
-      if (usableContent !== null && usableContent.trim().length > 0) {
+      if (usableContent === null || usableContent.trim().length === 0) {
+        filteredOutFiles.push({
+          path: normalizedPath,
+          reason: FILTER_REASON.EMPTY_FILE,
+          detail: 'File is empty or contains no executable code cells',
+        });
+      } else {
         const byteSize = Buffer.byteLength(usableContent, 'utf-8');
-        if (isWithinFileSizeLimit(byteSize)) {
+        if (!isWithinFileSizeLimit(byteSize)) {
+          const sizeKb = Math.round(byteSize / 1024);
+          const limitKb = Math.round(MAX_SINGLE_FILE_BYTES / 1024);
+          filteredOutFiles.push({
+            path: normalizedPath,
+            reason: FILTER_REASON.FILE_TOO_LARGE,
+            detail: `File too large (${sizeKb} KB, limit is ${limitKb} KB)`,
+          });
+        } else {
           candidates.push({
             path: normalizedPath,
             priority: getFilePriority(normalizedPath),
@@ -63,7 +105,7 @@ export function preprocessCodebase(files: RawSourceFile[]): NumberedSourceFile[]
     return a.path.localeCompare(b.path);
   });
 
-  const result: NumberedSourceFile[] = [];
+  const includedFiles: NumberedSourceFile[] = [];
   let accumulatedChars = 0;
 
   for (const candidate of candidates) {
@@ -74,13 +116,22 @@ export function preprocessCodebase(files: RawSourceFile[]): NumberedSourceFile[]
 
     if (accumulatedChars + numberedContent.length <= MAX_TOTAL_CHARACTERS) {
       accumulatedChars += numberedContent.length;
-      result.push({
+      includedFiles.push({
         path: candidate.path,
         lineCount: lines.length,
         numberedContent,
       });
+    } else {
+      skippedFiles.push({
+        path: candidate.path,
+        reason: SKIP_REASON.TOKEN_BUDGET_EXCEEDED,
+      });
     }
   }
 
-  return result;
+  return {
+    includedFiles,
+    skippedFiles,
+    filteredOutFiles,
+  };
 }

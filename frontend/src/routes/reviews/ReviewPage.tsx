@@ -5,6 +5,7 @@ import { Card, CardContent } from '../../components/ui/card';
 import { useReviewSession } from '../../hooks';
 import { CriterionCard, ScoreHeader } from './components';
 
+/** Displays the 13-criteria review results and per-criterion interactive discussions. */
 export function ReviewPage() {
   const { reviewId } = useParams();
   const {
@@ -52,7 +53,9 @@ export function ReviewPage() {
         {session.evaluations.map((evaluation, index) => (
           <CriterionCard
             key={evaluation.criterionId}
+            reviewId={session.id}
             evaluation={evaluation}
+            discussion={session.discussions[evaluation.criterionId]}
             index={index}
           />
         ))}
