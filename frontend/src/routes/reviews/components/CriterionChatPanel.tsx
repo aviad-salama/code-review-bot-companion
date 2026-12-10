@@ -113,7 +113,7 @@ export function CriterionChatPanel({
               {!acceptMutation.isPending && (
                 <CheckCheck className="w-3.5 h-3.5 mr-1.5" />
               )}
-              Accept Bot Verdict
+              Agree with Bot
             </Button>
           )}
 

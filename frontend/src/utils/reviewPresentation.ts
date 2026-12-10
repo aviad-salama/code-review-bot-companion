@@ -28,7 +28,7 @@ export function formatDebateOutcomeLabel(outcome: DebateOutcome): string {
     case DEBATE_OUTCOME.CONSENSUS_UPDATED:
       return 'Consensus Updated';
     case DEBATE_OUTCOME.CONSENSUS_KEPT:
-      return 'Accepted Bot Verdict';
+      return 'Agreed with Bot';
     case DEBATE_OUTCOME.TURN_LIMIT_REACHED:
       return 'Turn Limit Reached';
     case DEBATE_OUTCOME.REVIEWER_OVERRIDDEN:

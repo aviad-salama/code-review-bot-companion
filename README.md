@@ -1,93 +1,45 @@
 # Code Review Bot Companion
 
-Code Review Bot Companion is a web application in development that aims to help reviewers assess code changes against a consistent set of software quality criteria. The planned workflow combines automated findings with reviewer input.
+An interactive, Human-in-the-Loop AI companion designed to support human reviewers during code reviews. Instead of replacing human judgment, the system inspects full project codebases against 13 weighted software quality criteria, anchors every finding to exact file paths and line numbers, facilitates structured per-criterion discussions, and produces an exportable review summary.
 
-## Project status
+## Prototype Features
 
-The project is an early prototype. The frontend currently provides a dashboard, demo review routes, and a backend connection indicator. The backend currently exposes a health-check endpoint. Code upload, repository integration, AI-generated findings, and review summaries are not implemented yet.
+- **Local Folder Ingestion and Smart Filtering:** Upload a local project folder directly from the browser. Generic pre-filtering automatically excludes dependency directories, lockfiles, stylesheets, generated UI boilerplate, and oversized files while extracting executable code cells from `.ipynb` notebooks.
+- **3-Column File Coverage Audit:** Full transparency into every inspected file, budget-skipped file, and pre-filtered file with the exact exclusion reason.
+- **13-Criteria AI Inspection:** Evaluates source code across 13 weighted quality criteria using structured JSON outputs with automatic line-number verification and model fallback.
+- **Weighted Quality Scoring:** Calculates a normalized `0–100` score across applicable criteria and recalculates dynamically as verdicts change during review.
+- **Interactive Per-Criterion Chat and Debate:** Supports challenging a finding, raising a missed issue, or requesting clarification—with context-aware file loading, a 5-turn stopping guardrail, one-click agreement (`Agree with Bot`), and manual verdict override (`Override Verdict`).
+- **Final Summary and Markdown Export:** Consolidates required action items, before/after discussion scores, and a full 13-criteria breakdown with one-click copy and `.md` download.
 
-## Quality criteria
+## Tech Stack
 
-The planned review process covers these 13 criteria:
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui (Radix UI), React Router, TanStack Query
+- **Backend:** Node.js, Express 5, TypeScript, Zod, Multer, Google GenAI SDK (`@google/genai`)
+- **Code Quality:** ESLint with Airbnb TypeScript rules enforced across both frontend and backend
 
-1. **Implementation** - Does the change meet its functional requirements?
-2. **Efficiency** - Can it use time and system resources more effectively?
-3. **Simplicity** - Does it avoid unnecessary complexity?
-4. **Modularity** - Are responsibilities separated into clear, reusable parts?
-5. **Bugs and errors** - Could the change cause incorrect results or runtime failures?
-6. **Error handling** - Does it handle failures and edge cases appropriately?
-7. **Testing** - Are the changes adequately tested and easy to test?
-8. **Usability** - Is the change clear and easy for users or other developers to use?
-9. **Documentation** - Are important behavior and decisions explained clearly?
-10. **Ethics and transparency** - Is review feedback fair and understandable?
-11. **Security** - Does the change avoid unsafe behavior and common security risks?
-12. **Performance** - Does the change have an acceptable impact on speed and memory use?
-13. **Readability** - Is the code easy to understand and maintain?
+## Project Structure
 
-## Project structure
-
-- `backend/` - Express API and its TypeScript configuration.
-- `frontend/` - React application, routes, shared components, and Vite configuration.
-- `README.md` - Project overview, setup, and development commands.
-
-The frontend runs on port `5173` and proxies `/api` requests to the backend on port `3001`.
-
-## Prerequisites
-
-- Node.js and npm.
-
-## Setup
-
-Install dependencies from the repository root:
-
-```sh
-npm install
-npm install --prefix backend
-npm install --prefix frontend
-```
-
-The backend reads `PORT` and `CLIENT_URL` from its environment. Both variables have local defaults (`3001` and `http://localhost:5173`). To override them, create `backend/.env`:
-
-```dotenv
-PORT=3001
-CLIENT_URL=http://localhost:5173
-```
-
-Keep local environment files out of version control.
-
-## Run locally
-
-From the repository root, start the frontend and backend together:
-
-```sh
-npm start
-```
-
-Open `http://localhost:5173` in a browser. The backend health endpoint is available at `http://localhost:3001/api/health`.
-
-## Build and lint
-
-Run the TypeScript and frontend production builds:
-
-```sh
-npm run build
-```
-
-Run ESLint for both applications:
-
-```sh
-npm run lint
-```
-
-## Frontend routes
-
-- `/` - Dashboard with an entry point to the demo review.
-- `/reviews/:reviewId` - Review workspace placeholder.
-- `/reviews/:reviewId/summary` - Review summary placeholder.
-
-The wildcard route redirects to the dashboard.
-
-## Project team
-
-- **Students:** Aviad Salama and Michael Bonder
-- **Supervisor:** Nataly Levi
+```text
+code-review-bot-companion/
+├── backend/
+│   ├── src/
+│   │   ├── agents/          # Ingestion, 13-criteria inspection, debate, scorer, Gemini client
+│   │   ├── config/          # Domain constants and 13 weighted quality criteria
+│   │   ├── controllers/     # Express request handlers and Zod validation schemas
+│   │   ├── errors/          # Custom HTTP ServiceError class
+│   │   ├── middleware/      # Multipart upload and global JSON error handling
+│   │   ├── repositories/    # Review session store (in-memory for prototype)
+│   │   ├── routes/          # Health and review API route definitions
+│   │   ├── services/        # Business logic orchestration
+│   │   └── app.ts           # Express server entry point
+│   └── .env.example
+├── frontend/
+│   └── src/
+│       ├── components/      # Shared layout, breadcrumbs, and shadcn/ui primitives
+│       ├── config/          # Domain constants and centralized TanStack Query keys
+│       ├── hooks/           # API query and mutation hooks
+│       ├── routes/          # Dashboard, Review, and Final Summary pages
+│       ├── services/        # Typed fetch API clients
+│       ├── types/           # Frontend domain interfaces
+│       └── utils/           # Folder pre-filtering, formatting, and Markdown export
+└── package.json             # Root scripts for running, linting, and building both apps
