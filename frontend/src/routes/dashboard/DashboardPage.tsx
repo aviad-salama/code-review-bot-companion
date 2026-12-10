@@ -1,5 +1,10 @@
-import { useCallback, useRef, useState } from 'react';
-import type { ChangeEvent, InputHTMLAttributes } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import type { ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -48,6 +53,13 @@ export function DashboardPage() {
     isError,
     error,
   } = useAnalyzeCodebase();
+
+  // Apply the non-standard directory attribute via DOM API to avoid unsafe JSX type assertions.
+  useEffect(() => {
+    if (folderInputRef.current) {
+      folderInputRef.current.setAttribute('webkitdirectory', '');
+    }
+  }, []);
 
   const handleProjectNameChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     setProjectName(event.target.value);
@@ -114,10 +126,6 @@ export function DashboardPage() {
     errorMessage = 'An unexpected error occurred during analysis.';
   }
 
-  const folderInputAttributes = {
-    webkitdirectory: '',
-  } as InputHTMLAttributes<HTMLInputElement>;
-
   const hasSelectedFiles = folderSelection.files.length > 0;
 
   return (
@@ -150,7 +158,6 @@ export function DashboardPage() {
             ref={folderInputRef}
             type="file"
             multiple
-            {...folderInputAttributes}
             onChange={handleFolderChange}
             className="hidden"
           />

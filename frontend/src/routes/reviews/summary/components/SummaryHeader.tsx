@@ -23,6 +23,7 @@ import {
   buildSummaryMarkdown,
   downloadSummaryMarkdown,
   formatScoreDelta,
+  getScoreColorClass,
 } from '../../../../utils';
 
 interface SummaryHeaderProps {
@@ -98,12 +99,7 @@ export function SummaryHeader({ session }: SummaryHeaderProps) {
     deltaLabel = `${deltaText} pts after discussion`;
   }
 
-  let finalScoreColorClass = 'text-emerald-400';
-  if (session.overallScore < 60) {
-    finalScoreColorClass = 'text-red-400';
-  } else if (session.overallScore < 80) {
-    finalScoreColorClass = 'text-amber-400';
-  }
+  const finalScoreColorClass = getScoreColorClass(session.overallScore);
 
   return (
     <Card className="bg-slate-900/70 border-slate-800 text-slate-100">

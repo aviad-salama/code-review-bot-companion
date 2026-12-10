@@ -4,4 +4,4 @@ export type {
   CriterionDiscussion,
   DebateInput,
   DebateResult,
-} from './debater.js';
+} from './schema.js';

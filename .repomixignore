@@ -37,5 +37,3 @@ README.md
 .claude/
 .cursor/
 .devin/
-
-package-lock.json

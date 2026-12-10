@@ -2,11 +2,14 @@ import { Type } from '@google/genai';
 import type { Schema } from '@google/genai';
 import { z } from 'zod';
 import { DEBATE_OUTCOME } from '../../config/index.js';
+import type { ChatRole, CriterionId, DebateOutcome } from '../../config/index.js';
+import type { NumberedSourceFile } from '../ingestion/index.js';
 import {
   STATUS_VALUES,
   criterionFindingApiSchema,
   criterionFindingSchema,
 } from '../inspection/index.js';
+import type { CriterionEvaluation } from '../inspection/index.js';
 
 const MODEL_DECISION_VALUES = [
   DEBATE_OUTCOME.IN_PROGRESS,
@@ -26,6 +29,38 @@ export const geminiDebateResponseSchema = z.object({
 });
 
 export type RawDebateResponse = z.infer<typeof geminiDebateResponseSchema>;
+
+export interface ChatMessage {
+  id: string;
+  role: ChatRole;
+  content: string;
+  createdAt: string;
+}
+
+export interface CriterionDiscussion {
+  criterionId: CriterionId;
+  messages: ChatMessage[];
+  exchangeCount: number;
+  maxExchanges: number;
+  outcome: DebateOutcome;
+  isLocked: boolean;
+  overrideNote: string | null;
+}
+
+export interface DebateInput {
+  evaluation: CriterionEvaluation;
+  sourceFiles: NumberedSourceFile[];
+  history: ChatMessage[];
+  userMessage: string;
+  nextExchangeNumber: number;
+}
+
+export interface DebateResult {
+  reply: string;
+  outcome: DebateOutcome;
+  updatedEvaluation: CriterionEvaluation | null;
+  modelUsed: string;
+}
 
 /** JSON Schema passed to Gemini for structured per-criterion debate turns. */
 export const geminiDebateApiSchema: Schema = {

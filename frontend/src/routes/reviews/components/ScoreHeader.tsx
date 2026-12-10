@@ -1,46 +1,31 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Cpu,
   FileCode2,
-  FileWarning,
-  Filter,
   ListChecks,
 } from 'lucide-react';
 import { Badge } from '../../../components/ui/badge';
 import { Button } from '../../../components/ui/button';
 import { Card, CardContent } from '../../../components/ui/card';
-import { CRITERION_STATUS, SKIP_REASON } from '../../../config';
-import type { ReviewSession, SkipReason } from '../../../types';
+import { CRITERION_STATUS } from '../../../config';
+import type { ReviewSession } from '../../../types';
+import { getScoreColorClass } from '../../../utils';
+import { FileCoveragePanel } from './FileCoveragePanel';
 
 interface ScoreHeaderProps {
   session: ReviewSession;
 }
 
-function formatSkipReason(reason: SkipReason): string {
-  if (reason === SKIP_REASON.TOKEN_BUDGET_EXCEEDED) {
-    return 'Token Budget Limit';
-  }
-  return 'Skipped';
-}
-
-/** Summarizes the project metadata, 3-column file coverage audit, and live quality score. */
+/** Summarizes project metadata, live quality score, and expandable file coverage. */
 export function ScoreHeader({ session }: ScoreHeaderProps) {
   const [isFilesOpen, setIsFilesOpen] = useState(false);
 
   const handleToggleFiles = useCallback(() => {
     setIsFilesOpen((prev) => !prev);
   }, []);
-
-  let scoreColorClass = 'text-emerald-400';
-  if (session.overallScore < 60) {
-    scoreColorClass = 'text-red-400';
-  } else if (session.overallScore < 80) {
-    scoreColorClass = 'text-amber-400';
-  }
 
   let needsFixCount = 0;
   for (const item of session.evaluations) {
@@ -49,10 +34,9 @@ export function ScoreHeader({ session }: ScoreHeaderProps) {
     }
   }
 
+  const scoreColorClass = getScoreColorClass(session.overallScore);
   const scoreChanged = session.initialOverallScore !== session.overallScore;
-  const skippedCount = session.skippedFiles.length;
-  const filteredOutCount = session.filteredOutFiles.length;
-  const eligibleFilesTotal = session.analyzedFilesCount + skippedCount;
+  const eligibleFilesTotal = session.analyzedFilesCount + session.skippedFiles.length;
 
   return (
     <Card className="bg-slate-900/70 border-slate-800 text-slate-100">
@@ -118,71 +102,11 @@ export function ScoreHeader({ session }: ScoreHeaderProps) {
         </div>
 
         {isFilesOpen && (
-          <div className="rounded-lg bg-slate-950/90 border border-slate-800 p-4 grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs">
-            <div className="space-y-2">
-              <div className="font-semibold text-emerald-400 flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Inspected Files ({session.analyzedFilesCount})</span>
-              </div>
-              <ul className="max-h-56 overflow-y-auto space-y-1 font-mono text-[11px] text-slate-300 pr-2">
-                {session.analyzedFilePaths.map((filePath) => (
-                  <li key={filePath} title={filePath} className="truncate">
-                    {filePath}
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="space-y-2">
-              <div className="font-semibold text-amber-400 flex items-center gap-1.5">
-                <FileWarning className="w-3.5 h-3.5" />
-                <span>Skipped — Budget Limit ({skippedCount})</span>
-              </div>
-              {skippedCount === 0 && (
-                <p className="text-slate-500">
-                  All eligible source files fit within the token budget.
-                </p>
-              )}
-              {skippedCount > 0 && (
-                <ul className="max-h-56 overflow-y-auto space-y-2 font-mono text-[11px] text-slate-400 pr-2">
-                  {session.skippedFiles.map((item) => (
-                    <li key={`${item.path}-${item.reason}`} className="space-y-0.5">
-                      <div title={item.path} className="truncate text-slate-300">
-                        {item.path}
-                      </div>
-                      <div className="font-sans text-[10px] text-amber-300/80">
-                        {formatSkipReason(item.reason)}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <div className="font-semibold text-slate-300 flex items-center gap-1.5">
-                <Filter className="w-3.5 h-3.5 text-slate-400" />
-                <span>Filtered Out ({filteredOutCount})</span>
-              </div>
-              {filteredOutCount === 0 && (
-                <p className="text-slate-500">No files were excluded by the pre-filter.</p>
-              )}
-              {filteredOutCount > 0 && (
-                <ul className="max-h-56 overflow-y-auto space-y-2 font-mono text-[11px] text-slate-400 pr-2">
-                  {session.filteredOutFiles.map((item) => (
-                    <li key={`${item.path}-${item.reason}`} className="space-y-0.5">
-                      <div title={item.path} className="truncate text-slate-300">
-                        {item.path}
-                      </div>
-                      <div className="font-sans text-[10px] text-slate-400">
-                        {item.detail}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
+          <FileCoveragePanel
+            analyzedFilePaths={session.analyzedFilePaths}
+            skippedFiles={session.skippedFiles}
+            filteredOutFiles={session.filteredOutFiles}
+          />
         )}
       </CardContent>
     </Card>

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { QUERY_KEYS } from '../config';
 import {
   acceptBotVerdict,
   analyzeCodebase,
@@ -40,14 +41,14 @@ export function useAnalyzeCodebase() {
       analyzeCodebase(projectName, files, filteredOutFiles)
     ),
     onSuccess: (session) => {
-      queryClient.setQueryData(['review', session.id], session);
+      queryClient.setQueryData(QUERY_KEYS.review(session.id), session);
     },
   });
 }
 
 export function useReviewSession(reviewId: string | undefined) {
   return useQuery({
-    queryKey: ['review', reviewId],
+    queryKey: QUERY_KEYS.review(reviewId),
     queryFn: () => {
       if (!reviewId) {
         throw new Error('Missing review session ID.');
@@ -67,7 +68,7 @@ export function useSendCriterionChat() {
       sendCriterionChat(reviewId, criterionId, message)
     ),
     onSuccess: (updatedSession) => {
-      queryClient.setQueryData(['review', updatedSession.id], updatedSession);
+      queryClient.setQueryData(QUERY_KEYS.review(updatedSession.id), updatedSession);
     },
   });
 }
@@ -80,7 +81,7 @@ export function useAcceptBotVerdict() {
       acceptBotVerdict(reviewId, criterionId)
     ),
     onSuccess: (updatedSession) => {
-      queryClient.setQueryData(['review', updatedSession.id], updatedSession);
+      queryClient.setQueryData(QUERY_KEYS.review(updatedSession.id), updatedSession);
     },
   });
 }
@@ -93,7 +94,7 @@ export function useOverrideCriterion() {
       overrideCriterion(reviewId, criterionId, payload)
     ),
     onSuccess: (updatedSession) => {
-      queryClient.setQueryData(['review', updatedSession.id], updatedSession);
+      queryClient.setQueryData(QUERY_KEYS.review(updatedSession.id), updatedSession);
     },
   });
 }

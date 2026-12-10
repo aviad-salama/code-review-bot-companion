@@ -1,48 +1,12 @@
-import { CRITERION_STATUS, DEBATE_OUTCOME } from '../config';
-import type {
-  CriterionStatus,
-  DebateOutcome,
-  ReviewSession,
-} from '../types';
-
-export function formatCriterionStatusLabel(status: CriterionStatus): string {
-  switch (status) {
-    case CRITERION_STATUS.NEEDS_FIX:
-      return 'Needs Fix';
-    case CRITERION_STATUS.NOT_APPLICABLE:
-      return 'Not Applicable';
-    default:
-      return 'No Changes Needed';
-  }
-}
-
-export function formatDebateOutcomeLabel(outcome: DebateOutcome): string {
-  switch (outcome) {
-    case DEBATE_OUTCOME.CONSENSUS_UPDATED:
-      return 'Consensus Updated';
-    case DEBATE_OUTCOME.CONSENSUS_KEPT:
-      return 'Accepted Bot Verdict';
-    case DEBATE_OUTCOME.TURN_LIMIT_REACHED:
-      return 'Turn Limit Reached';
-    case DEBATE_OUTCOME.REVIEWER_OVERRIDDEN:
-      return 'Overridden by Reviewer';
-    case DEBATE_OUTCOME.IN_PROGRESS:
-      return 'Discussion Active';
-    default:
-      return 'Bot Initial Verdict';
-  }
-}
-
-export function formatScoreDelta(initialScore: number, finalScore: number): string {
-  const diff = Math.round((finalScore - initialScore) * 10) / 10;
-  if (diff > 0) {
-    return `+${diff}`;
-  }
-  if (diff < 0) {
-    return `${diff}`;
-  }
-  return '0';
-}
+import { CRITERION_STATUS } from '../config';
+import type { ReviewSession } from '../types';
+import {
+  formatCriterionScore,
+  formatCriterionStatusLabel,
+  formatDebateOutcomeLabel,
+  formatLineRange,
+  formatScoreDelta,
+} from './reviewPresentation';
 
 /** Builds a clean Markdown summary report reflecting all post-discussion updates. */
 export function buildSummaryMarkdown(session: ReviewSession): string {
@@ -72,10 +36,7 @@ export function buildSummaryMarkdown(session: ReviewSession): string {
   } else {
     for (const evaluation of actionItems) {
       const discussion = session.discussions[evaluation.criterionId];
-      let scoreText = 'N/A';
-      if (evaluation.score !== null) {
-        scoreText = `${evaluation.score}/10`;
-      }
+      const scoreText = formatCriterionScore(evaluation.score);
 
       lines.push(`### ${evaluation.criterionName} (${scoreText})`);
       lines.push(evaluation.summary);
@@ -91,10 +52,7 @@ export function buildSummaryMarkdown(session: ReviewSession): string {
         lines.push('');
       } else {
         for (const finding of evaluation.findings) {
-          let lineRange = `Lines ${finding.startLine}-${finding.endLine}`;
-          if (finding.startLine === finding.endLine) {
-            lineRange = `Line ${finding.startLine}`;
-          }
+          const lineRange = formatLineRange(finding.startLine, finding.endLine);
 
           lines.push(
             `- **[${finding.severity.toUpperCase()}]** \`${finding.file}\` (${lineRange}): ${finding.explanation}`,
@@ -118,11 +76,7 @@ export function buildSummaryMarkdown(session: ReviewSession): string {
       outcomeLabel = formatDebateOutcomeLabel(discussion.outcome);
     }
 
-    let scoreText = 'N/A';
-    if (evaluation.score !== null) {
-      scoreText = `${evaluation.score} / 10`;
-    }
-
+    const scoreText = formatCriterionScore(evaluation.score);
     const statusText = formatCriterionStatusLabel(evaluation.status);
     lines.push(
       `| ${index + 1} | ${evaluation.criterionName} | ${evaluation.weight}% | ${statusText} | ${scoreText} | ${outcomeLabel} |`,

@@ -18,36 +18,11 @@ import type {
   CriterionDiscussion,
   CriterionEvaluation,
   FilteredOutFile,
-  NumberedSourceFile,
   RawSourceFile,
-  SkippedSourceFile,
 } from '../agents/index.js';
-
-/** Application error carrying an explicit HTTP status code for controllers. */
-export class ServiceError extends Error {
-  public readonly statusCode: number;
-
-  constructor(statusCode: number, message: string) {
-    super(message);
-    this.statusCode = statusCode;
-    this.name = 'ServiceError';
-  }
-}
-
-export interface ReviewSession {
-  id: string;
-  projectName: string;
-  modelUsed: string;
-  analyzedFilesCount: number;
-  analyzedFilePaths: string[];
-  skippedFiles: SkippedSourceFile[];
-  filteredOutFiles: FilteredOutFile[];
-  initialOverallScore: number;
-  overallScore: number;
-  evaluations: CriterionEvaluation[];
-  discussions: Record<string, CriterionDiscussion>;
-  createdAt: string;
-}
+import { ServiceError } from '../errors/index.js';
+import { findReviewRecordById, saveReviewRecord } from '../repositories/index.js';
+import type { ReviewSession, StoredReviewRecord } from '../repositories/index.js';
 
 export interface CriterionOverrideInput {
   status: CriterionStatus;
@@ -56,12 +31,12 @@ export interface CriterionOverrideInput {
   note?: string | undefined;
 }
 
-interface StoredReviewRecord {
-  session: ReviewSession;
-  sourceFiles: NumberedSourceFile[];
+interface CriterionContext {
+  record: StoredReviewRecord;
+  criterionIndex: number;
+  evaluation: CriterionEvaluation;
+  discussion: CriterionDiscussion;
 }
-
-const sessionsStore = new Map<string, StoredReviewRecord>();
 
 function createInitialDiscussions(
   evaluations: CriterionEvaluation[],
@@ -90,14 +65,7 @@ function mergeFilteredFiles(
   const merged: FilteredOutFile[] = [];
   const seenPaths = new Set<string>();
 
-  for (const item of clientFiltered) {
-    if (!seenPaths.has(item.path)) {
-      seenPaths.add(item.path);
-      merged.push(item);
-    }
-  }
-
-  for (const item of serverFiltered) {
+  for (const item of [...clientFiltered, ...serverFiltered]) {
     if (!seenPaths.has(item.path)) {
       seenPaths.add(item.path);
       merged.push(item);
@@ -107,26 +75,59 @@ function mergeFilteredFiles(
   return merged;
 }
 
-function getStoredRecordOrThrow(reviewId: string): StoredReviewRecord {
-  const record = sessionsStore.get(reviewId);
+function resolveCriterionContext(reviewId: string, criterionId: string): CriterionContext {
+  const record = findReviewRecordById(reviewId);
   if (!record) {
     throw new ServiceError(404, 'Review session not found.');
   }
-  return record;
-}
 
-function findCriterionIndexOrThrow(
-  evaluations: CriterionEvaluation[],
-  criterionId: string,
-): number {
-  const index = evaluations.findIndex((item) => item.criterionId === criterionId);
-  if (index === -1) {
+  const criterionIndex = record.session.evaluations.findIndex(
+    (item) => item.criterionId === criterionId,
+  );
+  if (criterionIndex === -1) {
     throw new ServiceError(404, `Criterion "${criterionId}" was not found in this review.`);
   }
-  return index;
+
+  const evaluation = record.session.evaluations[criterionIndex];
+  const discussion = record.session.discussions[criterionId];
+  if (!evaluation || !discussion) {
+    throw new ServiceError(404, `Criterion "${criterionId}" discussion state is missing.`);
+  }
+
+  return {
+    record,
+    criterionIndex,
+    evaluation,
+    discussion,
+  };
 }
 
-/** Runs the initial 13-criteria inspection and stores the session and numbered code in memory. */
+function resolveOverrideScore(
+  status: CriterionStatus,
+  requestedScore: number | null,
+  currentScore: number | null,
+): number | null {
+  if (status === CRITERION_STATUS.NOT_APPLICABLE) {
+    return null;
+  }
+
+  const clamped = clampScore(requestedScore);
+  if (clamped !== null) {
+    return clamped;
+  }
+
+  if (status === CRITERION_STATUS.PASSED) {
+    return 10;
+  }
+
+  if (currentScore !== null) {
+    return currentScore;
+  }
+
+  return 7;
+}
+
+/** Runs the initial 13-criteria inspection and stores the session and numbered code. */
 export async function createReviewSession(
   projectName: string,
   rawFiles: RawSourceFile[],
@@ -144,7 +145,6 @@ export async function createReviewSession(
 
   const inspection = await runCodeInspection(includedFiles);
   const overallScore = calculateOverallScore(inspection.evaluations);
-  const mergedFilteredOut = mergeFilteredFiles(clientFilteredOutFiles, serverFilteredOutFiles);
 
   const session: ReviewSession = {
     id: randomUUID(),
@@ -153,7 +153,7 @@ export async function createReviewSession(
     analyzedFilesCount: includedFiles.length,
     analyzedFilePaths: includedFiles.map((f) => f.path),
     skippedFiles,
-    filteredOutFiles: mergedFilteredOut,
+    filteredOutFiles: mergeFilteredFiles(clientFilteredOutFiles, serverFilteredOutFiles),
     initialOverallScore: overallScore,
     overallScore,
     evaluations: inspection.evaluations,
@@ -161,40 +161,31 @@ export async function createReviewSession(
     createdAt: new Date().toISOString(),
   };
 
-  sessionsStore.set(session.id, {
-    session,
-    sourceFiles: includedFiles,
-  });
-
+  saveReviewRecord({ session, sourceFiles: includedFiles });
   return session;
 }
 
 /** Retrieves a review session by ID, returning undefined if it does not exist. */
 export function getReviewSessionById(id: string): ReviewSession | undefined {
-  const record = sessionsStore.get(id);
+  const record = findReviewRecordById(id);
   if (!record) {
     return undefined;
   }
   return record.session;
 }
 
-/**
- * Processes a reviewer chat message for a single criterion, enforces turn limits,
- * and recalculates the overall score if consensus updates the evaluation.
- */
+/** Processes one chat turn for a criterion and updates the weighted score on consensus. */
 export async function sendCriterionChatMessage(
   reviewId: string,
   criterionId: string,
   userMessageText: string,
 ): Promise<ReviewSession> {
-  const record = getStoredRecordOrThrow(reviewId);
-  const criterionIndex = findCriterionIndexOrThrow(record.session.evaluations, criterionId);
-  const evaluation = record.session.evaluations[criterionIndex];
-  const discussion = record.session.discussions[criterionId];
-
-  if (!evaluation || !discussion) {
-    throw new ServiceError(404, `Criterion "${criterionId}" discussion state is missing.`);
-  }
+  const {
+    record,
+    criterionIndex,
+    evaluation,
+    discussion,
+  } = resolveCriterionContext(reviewId, criterionId);
 
   if (discussion.isLocked) {
     throw new ServiceError(
@@ -233,14 +224,12 @@ export async function sendCriterionChatMessage(
     createdAt: new Date().toISOString(),
   };
 
-  const shouldLock = debateResult.outcome === DEBATE_OUTCOME.TURN_LIMIT_REACHED;
-
   const updatedDiscussion: CriterionDiscussion = {
     ...discussion,
     messages: [...discussion.messages, userMessage, assistantMessage],
     exchangeCount: nextExchangeNumber,
     outcome: debateResult.outcome,
-    isLocked: shouldLock,
+    isLocked: debateResult.outcome === DEBATE_OUTCOME.TURN_LIMIT_REACHED,
   };
 
   const updatedEvaluations = [...record.session.evaluations];
@@ -248,10 +237,9 @@ export async function sendCriterionChatMessage(
     updatedEvaluations[criterionIndex] = debateResult.updatedEvaluation;
   }
 
-  const updatedScore = calculateOverallScore(updatedEvaluations);
   const updatedSession: ReviewSession = {
     ...record.session,
-    overallScore: updatedScore,
+    overallScore: calculateOverallScore(updatedEvaluations),
     evaluations: updatedEvaluations,
     discussions: {
       ...record.session.discussions,
@@ -259,11 +247,7 @@ export async function sendCriterionChatMessage(
     },
   };
 
-  sessionsStore.set(reviewId, {
-    session: updatedSession,
-    sourceFiles: record.sourceFiles,
-  });
-
+  saveReviewRecord({ session: updatedSession, sourceFiles: record.sourceFiles });
   return updatedSession;
 }
 
@@ -272,70 +256,43 @@ export function acceptBotCriterionVerdict(
   reviewId: string,
   criterionId: string,
 ): ReviewSession {
-  const record = getStoredRecordOrThrow(reviewId);
-  findCriterionIndexOrThrow(record.session.evaluations, criterionId);
-  const discussion = record.session.discussions[criterionId];
-
-  if (!discussion) {
-    throw new ServiceError(404, `Criterion "${criterionId}" discussion state is missing.`);
-  }
-
-  const updatedDiscussion: CriterionDiscussion = {
-    ...discussion,
-    outcome: DEBATE_OUTCOME.CONSENSUS_KEPT,
-    isLocked: true,
-  };
+  const { record, discussion } = resolveCriterionContext(reviewId, criterionId);
 
   const updatedSession: ReviewSession = {
     ...record.session,
     discussions: {
       ...record.session.discussions,
-      [criterionId]: updatedDiscussion,
+      [criterionId]: {
+        ...discussion,
+        outcome: DEBATE_OUTCOME.CONSENSUS_KEPT,
+        isLocked: true,
+      },
     },
   };
 
-  sessionsStore.set(reviewId, {
-    session: updatedSession,
-    sourceFiles: record.sourceFiles,
-  });
-
+  saveReviewRecord({ session: updatedSession, sourceFiles: record.sourceFiles });
   return updatedSession;
 }
 
-/**
- * Lets the human reviewer stop a discussion at any time, lock in their own
- * criterion verdict, and immediately recalculate the overall quality score.
- */
+/** Applies a manual reviewer decision, locks the discussion, and recalculates the score. */
 export function overrideCriterionDecision(
   reviewId: string,
   criterionId: string,
   input: CriterionOverrideInput,
 ): ReviewSession {
-  const record = getStoredRecordOrThrow(reviewId);
-  const criterionIndex = findCriterionIndexOrThrow(record.session.evaluations, criterionId);
-  const evaluation = record.session.evaluations[criterionIndex];
-  const discussion = record.session.discussions[criterionId];
+  const {
+    record,
+    criterionIndex,
+    evaluation,
+    discussion,
+  } = resolveCriterionContext(reviewId, criterionId);
 
-  if (!evaluation || !discussion) {
-    throw new ServiceError(404, `Criterion "${criterionId}" discussion state is missing.`);
-  }
-
-  let nextScore: number | null = clampScore(input.score);
   let nextFindings = evaluation.findings;
-
-  if (input.status === CRITERION_STATUS.NOT_APPLICABLE) {
-    nextScore = null;
+  if (
+    input.status === CRITERION_STATUS.NOT_APPLICABLE
+    || input.status === CRITERION_STATUS.PASSED
+  ) {
     nextFindings = [];
-  } else if (input.status === CRITERION_STATUS.PASSED) {
-    nextFindings = [];
-    if (nextScore === null) {
-      nextScore = 10;
-    }
-  } else if (nextScore === null) {
-    nextScore = evaluation.score;
-    if (nextScore === null) {
-      nextScore = 7;
-    }
   }
 
   let nextSummary = evaluation.summary;
@@ -348,39 +305,30 @@ export function overrideCriterionDecision(
     overrideNote = input.note.trim();
   }
 
-  const updatedEvaluation: CriterionEvaluation = {
+  const updatedEvaluations = [...record.session.evaluations];
+  updatedEvaluations[criterionIndex] = {
     ...evaluation,
     status: input.status,
-    score: nextScore,
+    score: resolveOverrideScore(input.status, input.score, evaluation.score),
     summary: nextSummary,
     findings: nextFindings,
   };
 
-  const updatedEvaluations = [...record.session.evaluations];
-  updatedEvaluations[criterionIndex] = updatedEvaluation;
-
-  const updatedDiscussion: CriterionDiscussion = {
-    ...discussion,
-    outcome: DEBATE_OUTCOME.REVIEWER_OVERRIDDEN,
-    isLocked: true,
-    overrideNote,
-  };
-
-  const updatedScore = calculateOverallScore(updatedEvaluations);
   const updatedSession: ReviewSession = {
     ...record.session,
-    overallScore: updatedScore,
+    overallScore: calculateOverallScore(updatedEvaluations),
     evaluations: updatedEvaluations,
     discussions: {
       ...record.session.discussions,
-      [criterionId]: updatedDiscussion,
+      [criterionId]: {
+        ...discussion,
+        outcome: DEBATE_OUTCOME.REVIEWER_OVERRIDDEN,
+        isLocked: true,
+        overrideNote,
+      },
     },
   };
 
-  sessionsStore.set(reviewId, {
-    session: updatedSession,
-    sourceFiles: record.sourceFiles,
-  });
-
+  saveReviewRecord({ session: updatedSession, sourceFiles: record.sourceFiles });
   return updatedSession;
 }
