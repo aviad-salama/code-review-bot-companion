@@ -1,0 +1,39 @@
+# Security double-check (never include secrets or uploaded code)
+.env
+.env.*
+uploads/
+*.pem
+*.key
+
+# Huge lockfiles & auto-generated files
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+**/generated/**
+
+# Static assets & media (not useful as text)
+frontend/public/
+frontend/src/assets/
+**/*.svg
+**/*.png
+**/*.jpg
+**/*.jpeg
+**/*.ico
+**/*.woff2
+
+# shadcn/ui boilerplate (standard library code, saves thousands of tokens)
+frontend/src/components/ui/
+
+# Config & meta noise
+.git/
+dist/
+build/
+coverage/
+repomix-output.*
+README.md
+
+# Auto-generated AI agent/IDE skill folders (e.g. from Prisma CLI)
+.agents/
+.claude/
+.cursor/
+.devin/
