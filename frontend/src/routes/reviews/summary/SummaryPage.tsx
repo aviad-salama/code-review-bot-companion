@@ -1,29 +1,54 @@
 import { Link, useParams } from 'react-router-dom';
+import { AlertCircle, Loader2 } from 'lucide-react';
 import { Button } from '../../../components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from '../../../components/ui/card';
+import { Card, CardContent } from '../../../components/ui/card';
+import { useReviewSession } from '../../../hooks';
+import { SummaryCriteriaBreakdown, SummaryHeader } from './components';
 
-/** Shows the placeholder summary page for the review selected by the URL. */
+/** Displays the updated 13-criteria summary report after interactive review discussions. */
 export function SummaryPage() {
   const { reviewId } = useParams();
+  const {
+    data: session,
+    isLoading,
+    isError,
+    error,
+  } = useReviewSession(reviewId);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16 text-slate-300 gap-2">
+        <Loader2 className="w-5 h-5 animate-spin text-indigo-400" />
+        <span>Loading final summary...</span>
+      </div>
+    );
+  }
+
+  if (isError || !session) {
+    let message = 'Review session not found.';
+    if (error instanceof Error) {
+      message = error.message;
+    }
+
+    return (
+      <Card className="bg-slate-900/60 border-slate-800 text-slate-100">
+        <CardContent className="p-6 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-red-400 text-sm">
+            <AlertCircle className="w-4 h-4" />
+            <span>{message}</span>
+          </div>
+          <Button asChild variant="outline" className="border-slate-700 text-slate-200">
+            <Link to="/">Back to Dashboard</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
-    <Card className="bg-slate-900/60 border-slate-800 text-slate-100">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="text-lg text-white">
-          Final Summary: {reviewId}
-        </CardTitle>
-        <Button asChild variant="outline" className="border-slate-700 text-slate-200">
-          <Link to={`/reviews/${reviewId}`}>Back to Criteria</Link>
-        </Button>
-      </CardHeader>
-      <CardContent className="text-sm text-slate-400">
-        Updated 13-criteria summary and before/after quality score comparison will render here.
-      </CardContent>
-    </Card>
+    <div className="space-y-6">
+      <SummaryHeader session={session} />
+      <SummaryCriteriaBreakdown session={session} />
+    </div>
   );
 }

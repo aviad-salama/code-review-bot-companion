@@ -13,6 +13,7 @@ import { generateStructuredJson } from '../geminiClient.js';
 import type { NumberedSourceFile } from '../ingestion/index.js';
 import { clampScore, sanitizeFindings } from '../inspection/index.js';
 import type { CriterionEvaluation } from '../inspection/index.js';
+import { selectDebateContext } from './contextSelector.js';
 import {
   geminiDebateApiSchema,
   geminiDebateResponseSchema,
@@ -56,8 +57,19 @@ function normalizeReplyText(rawReply: string): string {
 
 function buildDebatePrompt(input: DebateInput): string {
   const isFinalTurn = input.nextExchangeNumber >= MAX_DEBATE_TURNS;
+  const { selectedFiles, allFilePaths } = selectDebateContext(
+    input.evaluation,
+    input.sourceFiles,
+    input.history,
+    input.userMessage,
+  );
 
-  const codebaseBundle = input.sourceFiles
+  console.log(
+    `Debate context for "${input.evaluation.criterionId}": ${selectedFiles.length} of ${allFilePaths.length} files.`,
+  );
+
+  const fileMapText = allFilePaths.join('\n');
+  const codebaseBundle = selectedFiles
     .map((f) => `=== FILE: ${f.path} (${f.lineCount} lines) ===\n${f.numberedContent}`)
     .join('\n\n');
 
@@ -109,6 +121,7 @@ Formatting & Language Rules:
 - Do NOT repeat or echo the reviewer's question at the start of your reply; answer directly.
 - Use plain clean paragraphs without escaped "\\n" literals.
 - Cite exact file paths and line numbers from the "<lineNumber> | " prefixes whenever referencing code.
+- If the reviewer asks about a file whose code is not loaded below, ask them to mention the exact filename from the Project File Map so it can be inspected in the next turn.
 - If shouldUpdateEvaluation is false, copy the current score, status, summary, and findings unchanged into the updated* fields.
 
 Conversation History:
@@ -117,7 +130,10 @@ ${historyText}
 Latest Message from Reviewer:
 ${input.userMessage}
 
-Codebase Reference:
+Project File Map (${allFilePaths.length} analyzed files):
+${fileMapText}
+
+Relevant Source Code (${selectedFiles.length} of ${allFilePaths.length} files loaded):
 ${codebaseBundle}`;
 }
 

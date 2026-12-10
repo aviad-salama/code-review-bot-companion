@@ -1,15 +1,18 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { ChevronRight, Home } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useReviewSession } from '../../hooks';
 
 const ROUTE_LABELS: Record<string, string> = {
   reviews: 'Reviews',
   summary: 'Final Summary',
 };
 
-/** Builds breadcrumb links from the current route path. */
+/** Builds breadcrumb links from the current route path using readable project names. */
 export function Breadcrumbs() {
   const { pathname } = useLocation();
+  const { reviewId } = useParams();
+  const { data: session } = useReviewSession(reviewId);
   const segments = pathname.split('/').filter(Boolean);
 
   return (
@@ -25,11 +28,21 @@ export function Breadcrumbs() {
       {segments.map((segment, index) => {
         const path = `/${segments.slice(0, index + 1).join('/')}`;
         const isLast = index === segments.length - 1;
-        const label = ROUTE_LABELS[segment] ?? segment;
+
+        let label = ROUTE_LABELS[segment] ?? segment;
+        if (reviewId && segment === reviewId) {
+          if (session) {
+            label = session.projectName;
+          } else {
+            label = 'Review Session';
+          }
+        }
 
         let breadcrumb: ReactNode;
         if (isLast) {
           breadcrumb = <span className="text-slate-100 font-medium">{label}</span>;
+        } else if (segment === 'reviews') {
+          breadcrumb = <span className="text-slate-400">{label}</span>;
         } else {
           breadcrumb = (
             <Link to={path} className="hover:text-slate-100 transition-colors">

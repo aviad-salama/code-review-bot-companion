@@ -2,12 +2,13 @@ import { GoogleGenAI } from '@google/genai';
 import type { GenerateContentConfig, Schema } from '@google/genai';
 
 const DEFAULT_FALLBACK_MODELS = [
-  'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
 ] as const;
 
-const PRIMARY_MODEL_TIMEOUT_MS = 40_000;
-const FINAL_MODEL_TIMEOUT_MS = 60_000;
+const PRIMARY_MODEL_TIMEOUT_MS = 35_000;
+const FINAL_MODEL_TIMEOUT_MS = 45_000;
+const TRANSIENT_RETRY_DELAYS_MS = [2000, 4000] as const;
 
 export interface StructuredGenerationOptions {
   prompt: string;
@@ -19,6 +20,13 @@ export interface StructuredGenerationOptions {
 export interface StructuredGenerationResult {
   text: string;
   modelUsed: string;
+}
+
+interface FallbackState {
+  models: string[];
+  modelIndex: number;
+  retryPass: number;
+  sawTransientError: boolean;
 }
 
 function getCandidateModels(): string[] {
@@ -40,6 +48,27 @@ function describeError(error: unknown): string {
     return error.message.slice(0, 240);
   }
   return String(error).slice(0, 240);
+}
+
+function isTransientApiError(error: unknown): boolean {
+  const message = describeError(error).toLowerCase();
+  if (message.includes('timed out')) {
+    return false;
+  }
+
+  return (
+    message.includes('503')
+    || message.includes('unavailable')
+    || message.includes('overloaded')
+    || message.includes('429')
+    || message.includes('resource_exhausted')
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 function withTimeout<T>(
@@ -67,11 +96,10 @@ function withTimeout<T>(
 
 async function executeWithFallback(
   ai: GoogleGenAI,
-  models: string[],
   options: StructuredGenerationOptions,
-  index = 0,
+  state: FallbackState,
 ): Promise<StructuredGenerationResult> {
-  const modelName = models[index];
+  const modelName = state.models[state.modelIndex];
   if (!modelName) {
     throw new Error('All configured Gemini models failed to return a response.');
   }
@@ -91,9 +119,9 @@ async function executeWithFallback(
     config.systemInstruction = options.systemInstruction;
   }
 
-  const hasFallback = index + 1 < models.length;
+  const hasNextModel = state.modelIndex + 1 < state.models.length;
   let timeoutMs = FINAL_MODEL_TIMEOUT_MS;
-  if (hasFallback) {
+  if (hasNextModel) {
     timeoutMs = PRIMARY_MODEL_TIMEOUT_MS;
   }
 
@@ -121,12 +149,37 @@ async function executeWithFallback(
   } catch (error) {
     const elapsedSeconds = ((Date.now() - startedAt) / 1000).toFixed(1);
     const reason = describeError(error);
+    const transientNow = isTransientApiError(error);
+    const sawTransient = state.sawTransientError || transientNow;
 
-    if (hasFallback) {
+    if (hasNextModel) {
+      const nextModel = state.models[state.modelIndex + 1];
       console.warn(
-        `Model ${modelName} failed after ${elapsedSeconds}s (${reason}). Falling back to ${models[index + 1]}...`,
+        `Model ${modelName} failed after ${elapsedSeconds}s (${reason}). `
+        + `Falling back to ${nextModel}...`,
       );
-      return executeWithFallback(ai, models, options, index + 1);
+      return executeWithFallback(ai, options, {
+        models: state.models,
+        modelIndex: state.modelIndex + 1,
+        retryPass: state.retryPass,
+        sawTransientError: sawTransient,
+      });
+    }
+
+    const retryDelay = TRANSIENT_RETRY_DELAYS_MS[state.retryPass];
+    if (sawTransient && retryDelay !== undefined) {
+      const nextPass = state.retryPass + 1;
+      console.warn(
+        `All models returned transient busy errors (${reason}). `
+        + `Retrying pass ${nextPass} in ${retryDelay}ms...`,
+      );
+      await sleep(retryDelay);
+      return executeWithFallback(ai, options, {
+        models: state.models,
+        modelIndex: 0,
+        retryPass: nextPass,
+        sawTransientError: false,
+      });
     }
 
     console.error(`Final model ${modelName} failed after ${elapsedSeconds}s (${reason}).`);
@@ -135,8 +188,8 @@ async function executeWithFallback(
 }
 
 /**
- * Calls Gemini with structured JSON output, per-model timeouts, and automatic
- * fallback across configured models when transient errors occur.
+ * Calls Gemini with structured JSON output, per-model timeouts, model fallback,
+ * and short backoff retries when Google APIs report transient 503/429 overload.
  */
 export async function generateStructuredJson(
   options: StructuredGenerationOptions,
@@ -149,5 +202,10 @@ export async function generateStructuredJson(
   const ai = new GoogleGenAI({ apiKey });
   const models = getCandidateModels();
 
-  return executeWithFallback(ai, models, options);
+  return executeWithFallback(ai, options, {
+    models,
+    modelIndex: 0,
+    retryPass: 0,
+    sawTransientError: false,
+  });
 }
