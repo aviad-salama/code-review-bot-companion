@@ -45,20 +45,38 @@ interface PreparedCandidate {
   content: string;
 }
 
+function buildNormalizedSet(paths: Set<string> | undefined): Set<string> {
+  const normalized = new Set<string>();
+  if (!paths) {
+    return normalized;
+  }
+
+  for (const item of paths) {
+    normalized.add(normalizePath(item));
+  }
+
+  return normalized;
+}
+
 /**
- * Filters, extracts notebook code, prioritizes core source files, prepends line numbers,
- * and separates budget-skipped files from filter-rejected files for full UI transparency.
+ * Filters, extracts notebook code, respects manual reviewer inclusions, prioritizes
+ * core source files, prepends line numbers, and separates budget-skipped files.
  */
-export function preprocessCodebase(files: RawSourceFile[]): PreprocessResult {
+export function preprocessCodebase(
+  files: RawSourceFile[],
+  forceIncludePaths?: Set<string>,
+): PreprocessResult {
   const candidates: PreparedCandidate[] = [];
   const skippedFiles: SkippedSourceFile[] = [];
   const filteredOutFiles: FilteredOutFile[] = [];
+  const forcedSet = buildNormalizedSet(forceIncludePaths);
 
   for (const file of files) {
     const normalizedPath = normalizePath(file.path);
+    const isForced = forcedSet.has(normalizedPath);
     const pathDecision = evaluateFilePath(normalizedPath);
 
-    if (!pathDecision.accepted) {
+    if (!isForced && !pathDecision.accepted) {
       filteredOutFiles.push({
         path: normalizedPath,
         reason: pathDecision.reason,
@@ -76,6 +94,12 @@ export function preprocessCodebase(files: RawSourceFile[]): PreprocessResult {
           path: normalizedPath,
           reason: FILTER_REASON.EMPTY_FILE,
           detail: 'File is empty or contains no executable code cells',
+        });
+      } else if (usableContent.includes('\u0000')) {
+        filteredOutFiles.push({
+          path: normalizedPath,
+          reason: FILTER_REASON.UNSUPPORTED_EXTENSION,
+          detail: 'Binary file cannot be analyzed as source code',
         });
       } else {
         const byteSize = Buffer.byteLength(usableContent, 'utf-8');

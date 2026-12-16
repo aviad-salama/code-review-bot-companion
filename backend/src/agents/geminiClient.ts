@@ -1,20 +1,24 @@
 import { GoogleGenAI } from '@google/genai';
 import type { GenerateContentConfig, Schema } from '@google/genai';
+import { PROGRESS_STATUS } from '../config/index.js';
+import { createProgressEvent } from './progress.js';
+import type { ProgressCallback } from './progress.js';
 
 const DEFAULT_FALLBACK_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-3.8-flash',
 ] as const;
 
-const PRIMARY_MODEL_TIMEOUT_MS = 35_000;
-const FINAL_MODEL_TIMEOUT_MS = 45_000;
-const TRANSIENT_RETRY_DELAYS_MS = [2000, 4000] as const;
+const PRIMARY_MODEL_TIMEOUT_MS = 60_000;
+const FINAL_MODEL_TIMEOUT_MS = 75_000;
+const OVERLOAD_RETRY_DELAYS_MS = [3000] as const;
 
 export interface StructuredGenerationOptions {
   prompt: string;
   responseSchema: Schema;
   systemInstruction?: string;
   temperature?: number;
+  onProgress?: ProgressCallback;
 }
 
 export interface StructuredGenerationResult {
@@ -26,7 +30,7 @@ interface FallbackState {
   models: string[];
   modelIndex: number;
   retryPass: number;
-  sawTransientError: boolean;
+  allModelsOverloaded: boolean;
 }
 
 function getCandidateModels(): string[] {
@@ -50,7 +54,21 @@ function describeError(error: unknown): string {
   return String(error).slice(0, 240);
 }
 
-function isTransientApiError(error: unknown): boolean {
+function summarizeErrorForUser(error: unknown): string {
+  const lower = describeError(error).toLowerCase();
+  if (lower.includes('timed out')) {
+    return 'request timed out';
+  }
+  if (lower.includes('503') || lower.includes('unavailable') || lower.includes('overloaded')) {
+    return 'high server demand (503)';
+  }
+  if (lower.includes('429') || lower.includes('resource_exhausted')) {
+    return 'rate limit reached (429)';
+  }
+  return describeError(error).slice(0, 120);
+}
+
+function isServiceOverloadError(error: unknown): boolean {
   const message = describeError(error).toLowerCase();
   if (message.includes('timed out')) {
     return false;
@@ -60,8 +78,6 @@ function isTransientApiError(error: unknown): boolean {
     message.includes('503')
     || message.includes('unavailable')
     || message.includes('overloaded')
-    || message.includes('429')
-    || message.includes('resource_exhausted')
   );
 }
 
@@ -92,6 +108,17 @@ function withTimeout<T>(
         reject(err);
       });
   });
+}
+
+function emitProgress(
+  callback: ProgressCallback | undefined,
+  message: string,
+  status: (typeof PROGRESS_STATUS)[keyof typeof PROGRESS_STATUS],
+  model?: string,
+): void {
+  if (callback) {
+    callback(createProgressEvent(message, status, model));
+  }
 }
 
 async function executeWithFallback(
@@ -125,6 +152,14 @@ async function executeWithFallback(
     timeoutMs = PRIMARY_MODEL_TIMEOUT_MS;
   }
 
+  const timeoutSec = Math.round(timeoutMs / 1000);
+  emitProgress(
+    options.onProgress,
+    `Querying ${modelName} (timeout: ${timeoutSec}s)...`,
+    PROGRESS_STATUS.INFO,
+    modelName,
+  );
+
   const startedAt = Date.now();
 
   try {
@@ -139,6 +174,12 @@ async function executeWithFallback(
 
     if (response.text) {
       console.log(`Model ${modelName} responded in ${elapsedSeconds}s.`);
+      emitProgress(
+        options.onProgress,
+        `Model ${modelName} responded in ${elapsedSeconds}s.`,
+        PROGRESS_STATUS.SUCCESS,
+        modelName,
+      );
       return {
         text: response.text,
         modelUsed: modelName,
@@ -149,8 +190,9 @@ async function executeWithFallback(
   } catch (error) {
     const elapsedSeconds = ((Date.now() - startedAt) / 1000).toFixed(1);
     const reason = describeError(error);
-    const transientNow = isTransientApiError(error);
-    const sawTransient = state.sawTransientError || transientNow;
+    const shortReason = summarizeErrorForUser(error);
+    const overloadedNow = isServiceOverloadError(error);
+    const allOverloadedSoFar = state.allModelsOverloaded && overloadedNow;
 
     if (hasNextModel) {
       const nextModel = state.models[state.modelIndex + 1];
@@ -158,38 +200,58 @@ async function executeWithFallback(
         `Model ${modelName} failed after ${elapsedSeconds}s (${reason}). `
         + `Falling back to ${nextModel}...`,
       );
+      emitProgress(
+        options.onProgress,
+        `Model ${modelName} failed after ${elapsedSeconds}s (${shortReason}). `
+        + `Switching to fallback model ${nextModel}...`,
+        PROGRESS_STATUS.WARNING,
+        modelName,
+      );
       return executeWithFallback(ai, options, {
         models: state.models,
         modelIndex: state.modelIndex + 1,
         retryPass: state.retryPass,
-        sawTransientError: sawTransient,
+        allModelsOverloaded: allOverloadedSoFar,
       });
     }
 
-    const retryDelay = TRANSIENT_RETRY_DELAYS_MS[state.retryPass];
-    if (sawTransient && retryDelay !== undefined) {
+    const retryDelay = OVERLOAD_RETRY_DELAYS_MS[state.retryPass];
+    if (allOverloadedSoFar && retryDelay !== undefined) {
       const nextPass = state.retryPass + 1;
+      const delaySeconds = Math.round(retryDelay / 1000);
       console.warn(
-        `All models returned transient busy errors (${reason}). `
+        `All models returned temporary 503 overload (${reason}). `
         + `Retrying pass ${nextPass} in ${retryDelay}ms...`,
+      );
+      emitProgress(
+        options.onProgress,
+        `All models temporarily busy (${shortReason}). Retrying in ${delaySeconds}s...`,
+        PROGRESS_STATUS.WARNING,
+        modelName,
       );
       await sleep(retryDelay);
       return executeWithFallback(ai, options, {
         models: state.models,
         modelIndex: 0,
         retryPass: nextPass,
-        sawTransientError: false,
+        allModelsOverloaded: true,
       });
     }
 
     console.error(`Final model ${modelName} failed after ${elapsedSeconds}s (${reason}).`);
+    emitProgress(
+      options.onProgress,
+      `Final model ${modelName} failed after ${elapsedSeconds}s (${shortReason}).`,
+      PROGRESS_STATUS.ERROR,
+      modelName,
+    );
     throw error;
   }
 }
 
 /**
  * Calls Gemini with structured JSON output, per-model timeouts, model fallback,
- * and short backoff retries when Google APIs report transient 503/429 overload.
+ * live progress updates, and a single backoff retry on temporary 503 overload.
  */
 export async function generateStructuredJson(
   options: StructuredGenerationOptions,
@@ -206,6 +268,6 @@ export async function generateStructuredJson(
     models,
     modelIndex: 0,
     retryPass: 0,
-    sawTransientError: false,
+    allModelsOverloaded: true,
   });
 }

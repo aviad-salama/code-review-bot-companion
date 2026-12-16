@@ -1,4 +1,8 @@
-export { filterSelectedFolderFiles } from './codebaseFilter';
+export {
+  ESTIMATED_BUDGET_BYTES,
+  MAX_UPLOAD_FILES,
+  filterSelectedFolderFiles,
+} from './codebaseFilter';
 export type { FolderFilterResult } from './codebaseFilter';
 
 export {

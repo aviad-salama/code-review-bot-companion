@@ -32,4 +32,7 @@ export type {
   StructuredGenerationResult,
 } from './geminiClient.js';
 
+export { createProgressEvent } from './progress.js';
+export type { AnalysisProgressEvent, ProgressCallback } from './progress.js';
+
 export { calculateOverallScore } from './scorer.js';

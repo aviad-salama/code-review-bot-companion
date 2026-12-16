@@ -6,6 +6,7 @@ export {
   FILTER_REASON,
   FINDING_SEVERITY,
   MAX_DEBATE_TURNS,
+  PROGRESS_STATUS,
   SKIP_REASON,
 } from './constants.js';
 export type {
@@ -15,6 +16,7 @@ export type {
   DebateOutcome,
   FilterReason,
   FindingSeverity,
+  ProgressStatus,
   SkipReason,
 } from './constants.js';
 

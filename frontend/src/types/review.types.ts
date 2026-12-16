@@ -4,6 +4,7 @@ import type {
   DebateOutcome,
   FilterReason,
   FindingSeverity,
+  ProgressStatus,
   SkipReason,
 } from '../config';
 
@@ -13,8 +14,29 @@ export type {
   DebateOutcome,
   FilterReason,
   FindingSeverity,
+  ProgressStatus,
   SkipReason,
 };
+
+export interface AnalysisProgressEvent {
+  message: string;
+  status: ProgressStatus;
+  timestamp: string;
+  model?: string | undefined;
+}
+
+export interface PreScanFileEntry {
+  path: string;
+  file: File | null;
+  sizeBytes: number;
+  included: boolean;
+  autoIncluded: boolean;
+  canToggle: boolean;
+  defaultReason: FilterReason | null;
+  defaultDetail: string | null;
+  currentReason: FilterReason | null;
+  currentDetail: string | null;
+}
 
 export interface SkippedSourceFile {
   path: string;

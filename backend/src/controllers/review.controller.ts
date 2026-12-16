@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { RawSourceFile } from '../agents/index.js';
 import { ServiceError } from '../errors/index.js';
+import { classifyError } from '../middleware/index.js';
 import {
   acceptBotCriterionVerdict,
   createReviewSession,
@@ -14,15 +15,30 @@ import {
   criterionParamsSchema,
   overrideBodySchema,
   parseClientFilteredFiles,
+  parseForceIncludePaths,
   reviewParamsSchema,
 } from './review.schemas.js';
 
-/** Accepts uploaded files, runs the 13-criteria inspection, and returns the session. */
+function writeSseEvent(res: Response, eventName: string, payload: unknown): void {
+  if (res.writableEnded) {
+    return;
+  }
+  res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+}
+
+/**
+ * Accepts uploaded files, runs the 13-criteria inspection, and either streams live
+ * SSE progress events (when Accept: text/event-stream is requested) or returns JSON.
+ */
 export async function analyzeCodebaseHandler(
   req: Request,
   res: Response,
   next: NextFunction,
 ): Promise<void> {
+  const acceptHeader = req.headers.accept ?? '';
+  const wantsStream = acceptHeader.includes('text/event-stream');
+  let streamStarted = false;
+
   try {
     if (!Array.isArray(req.files) || req.files.length === 0) {
       throw new ServiceError(400, 'Please upload at least one source code file.');
@@ -37,6 +53,7 @@ export async function analyzeCodebaseHandler(
       paths,
       projectName: requestedName,
       filteredOutFiles: rawFilteredJson,
+      forceIncludePaths: rawForceIncludeJson,
     } = bodyValidation.data;
 
     let rawPaths: string[] = [];
@@ -62,10 +79,42 @@ export async function analyzeCodebaseHandler(
       projectName = requestedName.trim();
     }
 
-    const clientFilteredFiles = parseClientFilteredFiles(rawFilteredJson);
-    const session = await createReviewSession(projectName, rawFiles, clientFilteredFiles);
+    const clientFilteredOutFiles = parseClientFilteredFiles(rawFilteredJson);
+    const forceIncludePaths = parseForceIncludePaths(rawForceIncludeJson);
+
+    if (wantsStream) {
+      res.setHeader('Content-Type', 'text/event-stream');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+      streamStarted = true;
+
+      const session = await createReviewSession(projectName, rawFiles, {
+        clientFilteredOutFiles,
+        forceIncludePaths,
+        onProgress: (event) => {
+          writeSseEvent(res, 'progress', event);
+        },
+      });
+
+      writeSseEvent(res, 'complete', session);
+      res.end();
+      return;
+    }
+
+    const session = await createReviewSession(projectName, rawFiles, {
+      clientFilteredOutFiles,
+      forceIncludePaths,
+    });
     res.status(201).json(session);
   } catch (error) {
+    if (streamStarted) {
+      const { message } = classifyError(error);
+      writeSseEvent(res, 'error', { error: message });
+      res.end();
+      return;
+    }
     next(error);
   }
 }

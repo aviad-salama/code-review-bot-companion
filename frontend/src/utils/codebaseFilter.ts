@@ -1,6 +1,5 @@
 import { FILTER_REASON } from '../config';
-import type { UploadableSourceFile } from '../services';
-import type { FilteredOutFile } from '../types';
+import type { FilterReason, PreScanFileEntry } from '../types';
 
 const IGNORED_FOLDERS = [
   'node_modules/',
@@ -68,6 +67,15 @@ const STYLESHEET_EXTENSIONS = new Set([
   '.less',
 ]);
 
+const BINARY_EXTENSIONS = new Set([
+  '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.svg',
+  '.mp4', '.mp3', '.wav', '.avi', '.mov', '.webm',
+  '.zip', '.tar', '.gz', '.rar', '.7z',
+  '.exe', '.dll', '.so', '.dylib', '.bin', '.o', '.class', '.jar', '.pyc', '.wasm',
+  '.woff', '.woff2', '.ttf', '.eot', '.otf',
+  '.db', '.sqlite', '.sqlite3', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
+]);
+
 const ALLOWED_EXTENSIONS = new Set([
   '.ts', '.tsx', '.js', '.jsx', '.py', '.java', '.cs', '.cpp', '.c', '.h',
   '.go', '.rs', '.rb', '.php', '.sql', '.html', '.json', '.yaml', '.yml', '.ipynb',
@@ -76,13 +84,19 @@ const ALLOWED_EXTENSIONS = new Set([
 const MAX_SOURCE_FILE_BYTES = 150 * 1024;
 // Notebooks may include base64 outputs that the backend strips before analysis.
 const MAX_NOTEBOOK_FILE_BYTES = 5 * 1024 * 1024;
-const MAX_UPLOAD_FILES = 300;
+
+export const MAX_UPLOAD_FILES = 300;
+export const ESTIMATED_BUDGET_BYTES = 650_000;
 
 export interface FolderFilterResult {
-  files: UploadableSourceFile[];
-  filteredOutFiles: FilteredOutFile[];
-  ignoredTotalCount: number;
+  entries: PreScanFileEntry[];
   detectedProjectName: string;
+}
+
+interface CandidateEvaluation {
+  reason: FilterReason;
+  detail: string;
+  canToggle: boolean;
 }
 
 function findIgnoredFolderPrefix(relativePath: string): string | null {
@@ -118,29 +132,17 @@ function isToolingConfigFile(fileName: string): boolean {
 function evaluateCandidateFile(
   relativePath: string,
   fileSize: number,
-): FilteredOutFile | null {
+): CandidateEvaluation | null {
   const normalized = relativePath.replace(/\\/g, '/');
   const lower = normalized.toLowerCase();
   const paddedLower = `/${lower}`;
 
-  for (const segment of UI_BOILERPLATE_SEGMENTS) {
-    if (paddedLower.includes(segment)) {
-      return {
-        path: normalized,
-        reason: FILTER_REASON.UI_LIBRARY_BOILERPLATE,
-        detail: 'Generated UI library component (components/ui)',
-      };
-    }
-  }
-
-  for (const suffix of IGNORED_SUFFIXES) {
-    if (lower.endsWith(suffix)) {
-      return {
-        path: normalized,
-        reason: FILTER_REASON.MINIFIED_OR_GENERATED,
-        detail: `Generated or minified file (${suffix})`,
-      };
-    }
+  if (fileSize === 0) {
+    return {
+      reason: FILTER_REASON.EMPTY_FILE,
+      detail: 'File is empty (0 bytes)',
+      canToggle: false,
+    };
   }
 
   const slashIndex = lower.lastIndexOf('/');
@@ -149,53 +151,17 @@ function evaluateCandidateFile(
     fileName = lower.slice(slashIndex + 1);
   }
 
-  if (IGNORED_FILENAMES.has(fileName)) {
-    return {
-      path: normalized,
-      reason: FILTER_REASON.LOCKFILE,
-      detail: 'Auto-generated dependency lockfile',
-    };
-  }
-
-  if (isToolingConfigFile(fileName)) {
-    return {
-      path: normalized,
-      reason: FILTER_REASON.TOOLING_CONFIG,
-      detail: 'Build, linter, or compiler configuration file',
-    };
-  }
-
   const dotIndex = fileName.lastIndexOf('.');
-  if (dotIndex === -1) {
+  let extension = '';
+  if (dotIndex !== -1) {
+    extension = fileName.slice(dotIndex);
+  }
+
+  if (extension && BINARY_EXTENSIONS.has(extension)) {
     return {
-      path: normalized,
       reason: FILTER_REASON.UNSUPPORTED_EXTENSION,
-      detail: 'File without a supported source code extension',
-    };
-  }
-
-  const extension = fileName.slice(dotIndex);
-  if (STYLESHEET_EXTENSIONS.has(extension)) {
-    return {
-      path: normalized,
-      reason: FILTER_REASON.STYLESHEET,
-      detail: `Stylesheet (${extension}) excluded from logic review`,
-    };
-  }
-
-  if (!ALLOWED_EXTENSIONS.has(extension)) {
-    return {
-      path: normalized,
-      reason: FILTER_REASON.UNSUPPORTED_EXTENSION,
-      detail: `File type (${extension}) is not relevant for code review`,
-    };
-  }
-
-  if (fileSize === 0) {
-    return {
-      path: normalized,
-      reason: FILTER_REASON.EMPTY_FILE,
-      detail: 'File is empty (0 bytes)',
+      detail: `${extension} is not a code file (binary/media asset)`,
+      canToggle: false,
     };
   }
 
@@ -208,9 +174,69 @@ function evaluateCandidateFile(
     const sizeKb = Math.round(fileSize / 1024);
     const limitKb = Math.round(maxBytes / 1024);
     return {
-      path: normalized,
       reason: FILTER_REASON.FILE_TOO_LARGE,
       detail: `File too large (${sizeKb} KB, limit is ${limitKb} KB)`,
+      canToggle: false,
+    };
+  }
+
+  for (const segment of UI_BOILERPLATE_SEGMENTS) {
+    if (paddedLower.includes(segment)) {
+      return {
+        reason: FILTER_REASON.UI_LIBRARY_BOILERPLATE,
+        detail: 'Generated UI library component (components/ui)',
+        canToggle: true,
+      };
+    }
+  }
+
+  for (const suffix of IGNORED_SUFFIXES) {
+    if (lower.endsWith(suffix)) {
+      return {
+        reason: FILTER_REASON.MINIFIED_OR_GENERATED,
+        detail: `Generated or minified file (${suffix})`,
+        canToggle: true,
+      };
+    }
+  }
+
+  if (IGNORED_FILENAMES.has(fileName)) {
+    return {
+      reason: FILTER_REASON.LOCKFILE,
+      detail: 'Auto-generated dependency lockfile',
+      canToggle: true,
+    };
+  }
+
+  if (isToolingConfigFile(fileName)) {
+    return {
+      reason: FILTER_REASON.TOOLING_CONFIG,
+      detail: 'Build, linter, or compiler configuration file',
+      canToggle: true,
+    };
+  }
+
+  if (!extension) {
+    return {
+      reason: FILTER_REASON.UNSUPPORTED_EXTENSION,
+      detail: 'File without a standard code extension',
+      canToggle: true,
+    };
+  }
+
+  if (STYLESHEET_EXTENSIONS.has(extension)) {
+    return {
+      reason: FILTER_REASON.STYLESHEET,
+      detail: `Stylesheet (${extension}) excluded from logic review by default`,
+      canToggle: true,
+    };
+  }
+
+  if (!ALLOWED_EXTENSIONS.has(extension)) {
+    return {
+      reason: FILTER_REASON.UNSUPPORTED_EXTENSION,
+      detail: `${extension} is not a standard code file`,
+      canToggle: true,
     };
   }
 
@@ -218,14 +244,13 @@ function evaluateCandidateFile(
 }
 
 /**
- * Filters a browser FileList to keep relevant source code files and records
- * every filtered-out file (with grouped ignored directories) and its exact reason.
+ * Classifies every file in a selected folder into selectable PreScanFileEntry records,
+ * grouping ignored build/dependency directories while letting reviewers toggle text files.
  */
 export function filterSelectedFolderFiles(fileList: FileList): FolderFilterResult {
-  const files: UploadableSourceFile[] = [];
-  const filteredOutFiles: FilteredOutFile[] = [];
+  const entries: PreScanFileEntry[] = [];
   const ignoredDirCounts = new Map<string, number>();
-  let ignoredTotalCount = 0;
+  let autoIncludedCount = 0;
   let detectedProjectName = '';
 
   for (let i = 0; i < fileList.length; i += 1) {
@@ -235,56 +260,95 @@ export function filterSelectedFolderFiles(fileList: FileList): FolderFilterResul
       if (!relativePath) {
         relativePath = file.name;
       }
+      const normalizedPath = relativePath.replace(/\\/g, '/');
 
-      if (!detectedProjectName && relativePath.includes('/')) {
-        const slashIndex = relativePath.indexOf('/');
-        detectedProjectName = relativePath.slice(0, slashIndex);
+      if (!detectedProjectName && normalizedPath.includes('/')) {
+        const slashIndex = normalizedPath.indexOf('/');
+        detectedProjectName = normalizedPath.slice(0, slashIndex);
       }
 
-      const ignoredDirPrefix = findIgnoredFolderPrefix(relativePath);
+      const ignoredDirPrefix = findIgnoredFolderPrefix(normalizedPath);
       if (ignoredDirPrefix) {
         const currentCount = ignoredDirCounts.get(ignoredDirPrefix) ?? 0;
         ignoredDirCounts.set(ignoredDirPrefix, currentCount + 1);
-        ignoredTotalCount += 1;
       } else {
-        const rejection = evaluateCandidateFile(relativePath, file.size);
+        const rejection = evaluateCandidateFile(normalizedPath, file.size);
         if (rejection) {
-          filteredOutFiles.push(rejection);
-          ignoredTotalCount += 1;
-        } else if (files.length >= MAX_UPLOAD_FILES) {
-          filteredOutFiles.push({
-            path: relativePath.replace(/\\/g, '/'),
-            reason: FILTER_REASON.UPLOAD_COUNT_LIMIT,
-            detail: `Exceeded maximum upload limit (${MAX_UPLOAD_FILES} files)`,
+          let storedFile: File | null = null;
+          if (rejection.canToggle) {
+            storedFile = file;
+          }
+          entries.push({
+            path: normalizedPath,
+            file: storedFile,
+            sizeBytes: file.size,
+            included: false,
+            autoIncluded: false,
+            canToggle: rejection.canToggle,
+            defaultReason: rejection.reason,
+            defaultDetail: rejection.detail,
+            currentReason: rejection.reason,
+            currentDetail: rejection.detail,
           });
-          ignoredTotalCount += 1;
+        } else if (autoIncludedCount >= MAX_UPLOAD_FILES) {
+          const detail = `Exceeded maximum upload limit (${MAX_UPLOAD_FILES} files)`;
+          entries.push({
+            path: normalizedPath,
+            file,
+            sizeBytes: file.size,
+            included: false,
+            autoIncluded: false,
+            canToggle: true,
+            defaultReason: FILTER_REASON.UPLOAD_COUNT_LIMIT,
+            defaultDetail: detail,
+            currentReason: FILTER_REASON.UPLOAD_COUNT_LIMIT,
+            currentDetail: detail,
+          });
         } else {
-          files.push({ relativePath, file });
+          autoIncludedCount += 1;
+          entries.push({
+            path: normalizedPath,
+            file,
+            sizeBytes: file.size,
+            included: true,
+            autoIncluded: true,
+            canToggle: true,
+            defaultReason: null,
+            defaultDetail: null,
+            currentReason: null,
+            currentDetail: null,
+          });
         }
       }
     }
   }
 
-  const groupedDirEntries: FilteredOutFile[] = [];
+  const groupedDirEntries: PreScanFileEntry[] = [];
   ignoredDirCounts.forEach((count, dirPath) => {
     let unit = 'files';
     if (count === 1) {
       unit = 'file';
     }
+    const detail = `Ignored dependency/build directory (${count} ${unit})`;
     groupedDirEntries.push({
       path: dirPath,
-      reason: FILTER_REASON.IGNORED_DIRECTORY,
-      detail: `Ignored dependency/build directory (${count} ${unit})`,
+      file: null,
+      sizeBytes: 0,
+      included: false,
+      autoIncluded: false,
+      canToggle: false,
+      defaultReason: FILTER_REASON.IGNORED_DIRECTORY,
+      defaultDetail: detail,
+      currentReason: FILTER_REASON.IGNORED_DIRECTORY,
+      currentDetail: detail,
     });
   });
 
   groupedDirEntries.sort((a, b) => a.path.localeCompare(b.path));
-  filteredOutFiles.sort((a, b) => a.path.localeCompare(b.path));
+  entries.sort((a, b) => a.path.localeCompare(b.path));
 
   return {
-    files,
-    filteredOutFiles: [...groupedDirEntries, ...filteredOutFiles],
-    ignoredTotalCount,
+    entries: [...groupedDirEntries, ...entries],
     detectedProjectName,
   };
 }

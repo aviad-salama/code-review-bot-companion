@@ -1,5 +1,8 @@
+import { PROGRESS_STATUS } from '../../config/index.js';
 import { generateStructuredJson } from '../geminiClient.js';
 import type { NumberedSourceFile } from '../ingestion/index.js';
+import { createProgressEvent } from '../progress.js';
+import type { ProgressCallback } from '../progress.js';
 import { INSPECTOR_SYSTEM_INSTRUCTION, buildInspectionPrompt } from './prompt.js';
 import {
   geminiInspectionApiSchema,
@@ -14,6 +17,7 @@ import { sanitizeInspectionEvaluations } from './validator.js';
  */
 export async function runCodeInspection(
   files: NumberedSourceFile[],
+  onProgress?: ProgressCallback,
 ): Promise<InspectionOutput> {
   const prompt = buildInspectionPrompt(files);
   const generation = await generateStructuredJson({
@@ -21,7 +25,18 @@ export async function runCodeInspection(
     systemInstruction: INSPECTOR_SYSTEM_INSTRUCTION,
     responseSchema: geminiInspectionApiSchema,
     temperature: 0.1,
+    onProgress,
   });
+
+  if (onProgress) {
+    onProgress(
+      createProgressEvent(
+        'Validating 13-criteria schema and verifying file/line citations...',
+        PROGRESS_STATUS.INFO,
+        generation.modelUsed,
+      ),
+    );
+  }
 
   let parsedJson: unknown;
   try {

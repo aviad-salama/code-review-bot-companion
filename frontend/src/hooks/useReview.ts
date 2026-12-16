@@ -8,12 +8,18 @@ import {
   sendCriterionChat,
 } from '../services';
 import type { UploadableSourceFile } from '../services';
-import type { CriterionOverridePayload, FilteredOutFile } from '../types';
+import type {
+  AnalysisProgressEvent,
+  CriterionOverridePayload,
+  FilteredOutFile,
+} from '../types';
 
 interface AnalyzeVariables {
   projectName: string;
   files: UploadableSourceFile[];
   filteredOutFiles: FilteredOutFile[];
+  forceIncludePaths: string[];
+  onProgress?: ((event: AnalysisProgressEvent) => void) | undefined;
 }
 
 interface CriterionChatVariables {
@@ -37,8 +43,14 @@ export function useAnalyzeCodebase() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ projectName, files, filteredOutFiles }: AnalyzeVariables) => (
-      analyzeCodebase(projectName, files, filteredOutFiles)
+    mutationFn: ({
+      projectName,
+      files,
+      filteredOutFiles,
+      forceIncludePaths,
+      onProgress,
+    }: AnalyzeVariables) => (
+      analyzeCodebase(projectName, files, filteredOutFiles, forceIncludePaths, onProgress)
     ),
     onSuccess: (session) => {
       queryClient.setQueryData(QUERY_KEYS.review(session.id), session);

@@ -68,8 +68,18 @@ export const FILTER_REASON = {
   UI_LIBRARY_BOILERPLATE: 'ui_library_boilerplate',
   TOOLING_CONFIG: 'tooling_config',
   UPLOAD_COUNT_LIMIT: 'upload_count_limit',
+  MANUALLY_EXCLUDED: 'manually_excluded',
 } as const;
 
 export type FilterReason = (typeof FILTER_REASON)[keyof typeof FILTER_REASON];
+
+export const PROGRESS_STATUS = {
+  INFO: 'info',
+  SUCCESS: 'success',
+  WARNING: 'warning',
+  ERROR: 'error',
+} as const;
+
+export type ProgressStatus = (typeof PROGRESS_STATUS)[keyof typeof PROGRESS_STATUS];
 
 export const MAX_DEBATE_TURNS = 5;

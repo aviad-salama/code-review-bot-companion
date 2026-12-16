@@ -4,11 +4,13 @@ import {
   CRITERION_STATUS,
   DEBATE_OUTCOME,
   MAX_DEBATE_TURNS,
+  PROGRESS_STATUS,
 } from '../config/index.js';
 import type { CriterionStatus } from '../config/index.js';
 import {
   calculateOverallScore,
   clampScore,
+  createProgressEvent,
   preprocessCodebase,
   runCodeInspection,
   runCriterionDebate,
@@ -18,11 +20,18 @@ import type {
   CriterionDiscussion,
   CriterionEvaluation,
   FilteredOutFile,
+  ProgressCallback,
   RawSourceFile,
 } from '../agents/index.js';
 import { ServiceError } from '../errors/index.js';
 import { findReviewRecordById, saveReviewRecord } from '../repositories/index.js';
 import type { ReviewSession, StoredReviewRecord } from '../repositories/index.js';
+
+export interface CreateReviewOptions {
+  clientFilteredOutFiles?: FilteredOutFile[];
+  forceIncludePaths?: Set<string>;
+  onProgress?: ProgressCallback;
+}
 
 export interface CriterionOverrideInput {
   status: CriterionStatus;
@@ -127,23 +136,60 @@ function resolveOverrideScore(
   return 7;
 }
 
+function notifyProgress(
+  onProgress: ProgressCallback | undefined,
+  message: string,
+  status: (typeof PROGRESS_STATUS)[keyof typeof PROGRESS_STATUS],
+): void {
+  if (onProgress) {
+    onProgress(createProgressEvent(message, status));
+  }
+}
+
 /** Runs the initial 13-criteria inspection and stores the session and numbered code. */
 export async function createReviewSession(
   projectName: string,
   rawFiles: RawSourceFile[],
-  clientFilteredOutFiles: FilteredOutFile[] = [],
+  options: CreateReviewOptions = {},
 ): Promise<ReviewSession> {
+  const clientFilteredOutFiles = options.clientFilteredOutFiles ?? [];
+  const { forceIncludePaths, onProgress } = options;
+
+  notifyProgress(
+    onProgress,
+    `Preprocessing ${rawFiles.length} uploaded files and attaching line numbers...`,
+    PROGRESS_STATUS.INFO,
+  );
+
   const {
     includedFiles,
     skippedFiles,
     filteredOutFiles: serverFilteredOutFiles,
-  } = preprocessCodebase(rawFiles);
+  } = preprocessCodebase(rawFiles, forceIncludePaths);
 
   if (includedFiles.length === 0) {
     throw new ServiceError(400, 'No supported source code files found in the uploaded folder.');
   }
 
-  const inspection = await runCodeInspection(includedFiles);
+  let budgetNote = '';
+  if (skippedFiles.length > 0) {
+    budgetNote = ` (${skippedFiles.length} skipped by token budget)`;
+  }
+
+  notifyProgress(
+    onProgress,
+    `Prepared ${includedFiles.length} files for 13-criteria inspection${budgetNote}.`,
+    PROGRESS_STATUS.SUCCESS,
+  );
+
+  const inspection = await runCodeInspection(includedFiles, onProgress);
+
+  notifyProgress(
+    onProgress,
+    'Calculating weighted quality score and saving review session...',
+    PROGRESS_STATUS.INFO,
+  );
+
   const overallScore = calculateOverallScore(inspection.evaluations);
 
   const session: ReviewSession = {

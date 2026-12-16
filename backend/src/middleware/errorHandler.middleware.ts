@@ -1,12 +1,13 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ServiceError } from '../errors/index.js';
 
-interface FormattedErrorResponse {
+export interface FormattedErrorResponse {
   statusCode: number;
   message: string;
 }
 
-function classifyError(error: unknown): FormattedErrorResponse {
+/** Maps application, syntax, and Gemini API errors to clean HTTP status codes and messages. */
+export function classifyError(error: unknown): FormattedErrorResponse {
   if (error instanceof ServiceError) {
     return {
       statusCode: error.statusCode,
@@ -23,10 +24,17 @@ function classifyError(error: unknown): FormattedErrorResponse {
 
   if (error instanceof Error) {
     const rawMessage = error.message;
+    if (rawMessage.includes('timed out')) {
+      return {
+        statusCode: 504,
+        message: 'Gemini took too long to respond due to high demand. Please try again in a moment.',
+      };
+    }
+
     if (rawMessage.includes('429') || rawMessage.includes('RESOURCE_EXHAUSTED')) {
       return {
         statusCode: 429,
-        message: 'Gemini API rate limit reached. Please wait 15 seconds and try again.',
+        message: 'Gemini API rate limit reached. Please wait 30–60 seconds and try again.',
       };
     }
 
@@ -70,7 +78,7 @@ export function globalErrorHandler(
   }
 
   const { statusCode, message } = classifyError(err);
-  if (statusCode >= 500) {
+  if (statusCode >= 500 && statusCode !== 503 && statusCode !== 504) {
     console.error('Unhandled API error:', err);
   }
 

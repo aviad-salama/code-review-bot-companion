@@ -13,6 +13,7 @@ const FILTER_REASON_VALUES = [
   FILTER_REASON.UI_LIBRARY_BOILERPLATE,
   FILTER_REASON.TOOLING_CONFIG,
   FILTER_REASON.UPLOAD_COUNT_LIMIT,
+  FILTER_REASON.MANUALLY_EXCLUDED,
 ] as const;
 
 const filteredOutFileSchema = z.object({
@@ -25,6 +26,7 @@ export const analyzeBodySchema = z.object({
   projectName: z.string().optional(),
   paths: z.union([z.string(), z.array(z.string())]).optional(),
   filteredOutFiles: z.string().optional(),
+  forceIncludePaths: z.string().optional(),
 });
 
 export const reviewParamsSchema = z.object({
@@ -70,4 +72,25 @@ export function parseClientFilteredFiles(rawJson: string | undefined): FilteredO
   }
 
   return validation.data;
+}
+
+/** Safely parses optional manually included file paths JSON using Zod. */
+export function parseForceIncludePaths(rawJson: string | undefined): Set<string> {
+  if (!rawJson) {
+    return new Set<string>();
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return new Set<string>();
+  }
+
+  const validation = z.array(z.string().min(1)).safeParse(parsed);
+  if (!validation.success) {
+    return new Set<string>();
+  }
+
+  return new Set(validation.data);
 }

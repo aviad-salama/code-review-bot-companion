@@ -1,4 +1,5 @@
 export type {
+  AnalysisProgressEvent,
   ChatMessage,
   ChatRole,
   CriterionDiscussion,
@@ -10,6 +11,8 @@ export type {
   FilterReason,
   FilteredOutFile,
   FindingSeverity,
+  PreScanFileEntry,
+  ProgressStatus,
   ReviewSession,
   SkipReason,
   SkippedSourceFile,
