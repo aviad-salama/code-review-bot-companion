@@ -1,21 +1,63 @@
-import js from '@eslint/js'
-import globals from 'globals'
-import reactHooks from 'eslint-plugin-react-hooks'
-import reactRefresh from 'eslint-plugin-react-refresh'
-import { defineConfig, globalIgnores } from 'eslint/config'
+import globals from 'globals';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { FlatCompat } from '@eslint/eslintrc';
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{js,jsx}'],
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const compat = new FlatCompat({
+  baseDirectory: __dirname,
+});
+
+export default [
+  { ignores: ['dist', 'eslint.config.js', 'vite.config.ts','src/components/ui/**', 'src/lib/**' ] },
+
+  ...compat.config({
     extends: [
-      js.configs.recommended,
-      reactHooks.configs.flat.recommended,
-      reactRefresh.configs.vite,
+      'airbnb',
+      'airbnb-typescript',
+      'airbnb/hooks',
     ],
+    // Enable type-aware lint rules using the frontend TypeScript configuration.
+    parserOptions: {
+      project: './tsconfig.json',
+      tsconfigRootDir: __dirname,
+      warnOnUnsupportedTypeScriptVersion: false,
+    },
+  }),
+
+  {
+    files: ['**/*.{ts,tsx}'],
     languageOptions: {
       globals: globals.browser,
-      parserOptions: { ecmaFeatures: { jsx: true } },
+    },
+    plugins: {
+      'react-refresh': reactRefresh,
+    },
+    rules: {
+      'react/react-in-jsx-scope': 'off',
+      'import/prefer-default-export': 'off',
+      'import/extensions': 'off',
+      'react-refresh/only-export-components': [
+        'warn',
+        { allowConstantExport: true },
+      ],
+      curly: ['error', 'all'],
+      'linebreak-style': 'off',
+      'eol-last': 'off',
+      'react/jsx-props-no-spreading': 'off',
+      'react/jsx-one-expression-per-line': 'off',
+      'react/require-default-props': 'off',
+      'no-restricted-exports': 'off',
+      'no-plusplus': 'off',
+      'no-restricted-syntax': 'off',
+      // Input renders a native input and is valid inside a label.
+      'jsx-a11y/label-has-associated-control': [
+        'error',
+        { controlComponents: ['Input'] },
+      ],
     },
   },
-])
+];
