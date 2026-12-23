@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+
+# Environment variables & Secrets (Security!)
+.env
+.env.*
+!.env.example
+
+# Build & Production outputs
+dist/
+build/
+.vite/
+*.tsbuildinfo
+
+# Prisma generated client & local DB files
+generated/
+**/generated/prisma/
+*.db
+*.db-journal
+
+# User uploads & temporary codebases
+uploads/
+tmp/
+temp/
+
+# Repomix output files (no need to push bundled AI context to GitHub)
+repomix-output.*
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Auto-generated AI agent/IDE skill folders (e.g. from Prisma CLI)
+.agents/
+.claude/
+.cursor/
+.devin/

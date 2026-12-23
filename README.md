@@ -1,36 +1,45 @@
 # Code Review Bot Companion
 
-## Overview
+An interactive, Human-in-the-Loop AI companion designed to support human reviewers during code reviews. Instead of replacing human judgment, the system inspects full project codebases against 13 weighted software quality criteria, anchors every finding to exact file paths and line numbers, facilitates structured per-criterion discussions, and produces an exportable review summary.
 
-Code review is an essential part of software development, but it is time-consuming and prone to human error. Traditional static analysis tools focus mainly on basic syntax and style rules, failing to evaluate deeper aspects such as business logic, modularity, security, and readability. Moreover, due to cognitive load and blind spots, human reviewers often miss subtle flaws during manual inspection. Therefore, there is a need for an AI code review bot that accompanies the reviewer, points out issues they might not have noticed on their own, and evaluates code changes according to 13 defined quality criteria with practical improvement suggestions.
+## Prototype Features
 
-## Evaluation Criteria
+- **Local Folder Ingestion and Smart Filtering:** Upload a local project folder directly from the browser. Generic pre-filtering automatically excludes dependency directories, lockfiles, stylesheets, generated UI boilerplate, and oversized files while extracting executable code cells from `.ipynb` notebooks.
+- **3-Column File Coverage Audit:** Full transparency into every inspected file, budget-skipped file, and pre-filtered file with the exact exclusion reason.
+- **13-Criteria AI Inspection:** Evaluates source code across 13 weighted quality criteria using structured JSON outputs with automatic line-number verification and model fallback.
+- **Weighted Quality Scoring:** Calculates a normalized `0–100` score across applicable criteria and recalculates dynamically as verdicts change during review.
+- **Interactive Per-Criterion Chat and Debate:** Supports challenging a finding, raising a missed issue, or requesting clarification—with context-aware file loading, a 5-turn stopping guardrail, one-click agreement (`Agree with Bot`), and manual verdict override (`Override Verdict`).
+- **Final Summary and Markdown Export:** Consolidates required action items, before/after discussion scores, and a full 13-criteria breakdown with one-click copy and `.md` download.
 
-The review companion inspects pull requests and code changes across 13 software engineering criteria:
+## Tech Stack
 
-1. **Implementation:** Verifying that the code fulfills the functional requirements.
-2. **Efficiency:** Identifying opportunities to improve algorithmic and resource efficiency.
-3. **Simplicity:** Ensuring the code avoids unnecessary complexity.
-4. **Modularity:** Checking for proper separation of concerns and reusable components.
-5. **Bugs and Errors:** Detecting logical flaws and runtime defects.
-6. **Error Handling:** Evaluating exception handling and edge-case resilience.
-7. **Testing:** Assessing test coverage and testability of the changes.
-8. **Usability:** Reviewing interface clarity and ease of integration.
-9. **Documentation:** Checking comments, docstrings, and clarity of explanations.
-10. **Ethics and Transparency:** Ensuring fair, transparent, and explainable review feedback.
-11. **Security:** Identifying potential vulnerabilities and unsafe coding practices.
-12. **Performance:** Evaluating execution speed and memory usage impact.
-13. **Readability:** Checking naming conventions, formatting, and overall code clarity.
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui (Radix UI), React Router, TanStack Query
+- **Backend:** Node.js, Express 5, TypeScript, Zod, Multer, Google GenAI SDK (`@google/genai`)
+- **Code Quality:** ESLint with Airbnb TypeScript rules enforced across both frontend and backend
 
-## Keywords
+## Project Structure
 
-Code Review, LLMs, AI Agents, Software Quality, Human-in-the-Loop
-
-## Project Status
-
-Initial research, literature review, and system architecture design.
-
-## Team
-
-* **Students:** [Aviad Salama], [Michael Bonder]
-* **Supervisor:** [Nataly Levi]
+```text
+code-review-bot-companion/
+├── backend/
+│   ├── src/
+│   │   ├── agents/          # Ingestion, 13-criteria inspection, debate, scorer, Gemini client
+│   │   ├── config/          # Domain constants and 13 weighted quality criteria
+│   │   ├── controllers/     # Express request handlers and Zod validation schemas
+│   │   ├── errors/          # Custom HTTP ServiceError class
+│   │   ├── middleware/      # Multipart upload and global JSON error handling
+│   │   ├── repositories/    # Review session store (in-memory for prototype)
+│   │   ├── routes/          # Health and review API route definitions
+│   │   ├── services/        # Business logic orchestration
+│   │   └── app.ts           # Express server entry point
+│   └── .env.example
+├── frontend/
+│   └── src/
+│       ├── components/      # Shared layout, breadcrumbs, and shadcn/ui primitives
+│       ├── config/          # Domain constants and centralized TanStack Query keys
+│       ├── hooks/           # API query and mutation hooks
+│       ├── routes/          # Dashboard, Review, and Final Summary pages
+│       ├── services/        # Typed fetch API clients
+│       ├── types/           # Frontend domain interfaces
+│       └── utils/           # Folder pre-filtering, formatting, and Markdown export
+└── package.json             # Root scripts for running, linting, and building both apps
