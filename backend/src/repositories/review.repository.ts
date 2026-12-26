@@ -37,3 +37,8 @@ export function saveReviewRecord(record: StoredReviewRecord): void {
 export function findReviewRecordById(reviewId: string): StoredReviewRecord | undefined {
   return sessionsStore.get(reviewId);
 }
+
+/** Removes all in-memory review records so automated tests run in full isolation. */
+export function clearReviewRecords(): void {
+  sessionsStore.clear();
+}

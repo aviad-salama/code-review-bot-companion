@@ -18,15 +18,25 @@ import { sanitizeInspectionEvaluations } from './validator.js';
 export async function runCodeInspection(
   files: NumberedSourceFile[],
   onProgress?: ProgressCallback,
+  abortSignal?: AbortSignal,
 ): Promise<InspectionOutput> {
   const prompt = buildInspectionPrompt(files);
-  const generation = await generateStructuredJson({
+  const generationOptions: Parameters<typeof generateStructuredJson>[0] = {
     prompt,
     systemInstruction: INSPECTOR_SYSTEM_INSTRUCTION,
     responseSchema: geminiInspectionApiSchema,
     temperature: 0.1,
-    onProgress,
-  });
+  };
+
+  if (onProgress) {
+    generationOptions.onProgress = onProgress;
+  }
+
+  if (abortSignal) {
+    generationOptions.abortSignal = abortSignal;
+  }
+
+  const generation = await generateStructuredJson(generationOptions);
 
   if (onProgress) {
     onProgress(

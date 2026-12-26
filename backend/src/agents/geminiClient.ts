@@ -19,6 +19,26 @@ export interface StructuredGenerationOptions {
   systemInstruction?: string;
   temperature?: number;
   onProgress?: ProgressCallback;
+  abortSignal?: AbortSignal;
+}
+
+let cachedClient: GoogleGenAI | null = null;
+let cachedApiKey: string | null = null;
+
+function getGenAiClient(apiKey: string): GoogleGenAI {
+  if (cachedClient && cachedApiKey === apiKey) {
+    return cachedClient;
+  }
+
+  cachedClient = new GoogleGenAI({ apiKey });
+  cachedApiKey = apiKey;
+  return cachedClient;
+}
+
+function createAbortError(message: string): Error {
+  const error = new Error(message);
+  error.name = 'AbortError';
+  return error;
 }
 
 export interface StructuredGenerationResult {
@@ -88,24 +108,64 @@ function sleep(ms: number): Promise<void> {
 }
 
 function withTimeout<T>(
-  promise: Promise<T>,
+  run: (signal: AbortSignal) => Promise<T>,
   timeoutMs: number,
   modelName: string,
+  externalSignal?: AbortSignal,
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const controller = new AbortController();
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let handleExternalAbort: (() => void) | undefined;
+
+    const finalize = (callback: () => void): void => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+      if (externalSignal && handleExternalAbort) {
+        externalSignal.removeEventListener('abort', handleExternalAbort);
+      }
+      callback();
+    };
+
+    handleExternalAbort = (): void => {
+      controller.abort();
+      finalize(() => {
+        reject(createAbortError('Request aborted by client disconnect.'));
+      });
+    };
+
+    timer = setTimeout(() => {
       const seconds = Math.round(timeoutMs / 1000);
-      reject(new Error(`Model ${modelName} timed out after ${seconds}s.`));
+      controller.abort();
+      finalize(() => {
+        reject(new Error(`Model ${modelName} timed out after ${seconds}s.`));
+      });
     }, timeoutMs);
 
-    promise
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        handleExternalAbort();
+        return;
+      }
+      externalSignal.addEventListener('abort', handleExternalAbort, { once: true });
+    }
+
+    run(controller.signal)
       .then((value) => {
-        clearTimeout(timer);
-        resolve(value);
+        finalize(() => {
+          resolve(value);
+        });
       })
       .catch((err: unknown) => {
-        clearTimeout(timer);
-        reject(err);
+        finalize(() => {
+          reject(err);
+        });
       });
   });
 }
@@ -163,13 +223,19 @@ async function executeWithFallback(
   const startedAt = Date.now();
 
   try {
-    const requestPromise = ai.models.generateContent({
-      model: modelName,
-      contents: options.prompt,
-      config,
-    });
-
-    const response = await withTimeout(requestPromise, timeoutMs, modelName);
+    const response = await withTimeout(
+      (signal) => ai.models.generateContent({
+        model: modelName,
+        contents: options.prompt,
+        config: {
+          ...config,
+          abortSignal: signal,
+        },
+      }),
+      timeoutMs,
+      modelName,
+      options.abortSignal,
+    );
     const elapsedSeconds = ((Date.now() - startedAt) / 1000).toFixed(1);
 
     if (response.text) {
@@ -191,6 +257,11 @@ async function executeWithFallback(
     const elapsedSeconds = ((Date.now() - startedAt) / 1000).toFixed(1);
     const reason = describeError(error);
     const shortReason = summarizeErrorForUser(error);
+
+    if (options.abortSignal?.aborted) {
+      throw error;
+    }
+
     const overloadedNow = isServiceOverloadError(error);
     const allOverloadedSoFar = state.allModelsOverloaded && overloadedNow;
 
@@ -261,7 +332,7 @@ export async function generateStructuredJson(
     throw new Error('Missing GEMINI_API_KEY in backend environment variables.');
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = getGenAiClient(apiKey);
   const models = getCandidateModels();
 
   return executeWithFallback(ai, options, {
