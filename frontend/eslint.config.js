@@ -12,7 +12,17 @@ const compat = new FlatCompat({
 });
 
 export default [
-  { ignores: ['dist', 'eslint.config.js', 'vite.config.ts','src/components/ui/**', 'src/lib/**' ] },
+  {
+    ignores: [
+      'dist',
+      'coverage',
+      'eslint.config.js',
+      'vite.config.ts',
+      'vitest.config.ts',
+      'src/components/ui/**',
+      'src/lib/**',
+    ],
+  },
 
   ...compat.config({
     extends: [
@@ -58,6 +68,14 @@ export default [
         'error',
         { controlComponents: ['Input'] },
       ],
+    },
+  },
+
+  {
+    files: ['src/**/*.test.{ts,tsx}', 'src/test/**/*.{ts,tsx}'],
+    rules: {
+      'import/no-extraneous-dependencies': ['error', { devDependencies: true }],
+      'react-refresh/only-export-components': 'off',
     },
   },
 ];

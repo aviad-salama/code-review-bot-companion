@@ -11,16 +11,16 @@ const compat = new FlatCompat({
 });
 
 export default [
-  { ignores: ['dist', 'eslint.config.js', 'prisma', 'prisma.config.ts'] },
+  { ignores: ['dist', 'coverage', 'eslint.config.js', 'prisma', 'prisma.config.ts'] },
 
   ...compat.config({
     extends: [
       'airbnb-base',
       'airbnb-typescript/base',
     ],
-    // Enable type-aware lint rules using the backend TypeScript configuration.
+    // Enable type-aware lint rules across source, test, and Vitest config files.
     parserOptions: {
-      project: './tsconfig.json',
+      project: './tsconfig.test.json',
       tsconfigRootDir: __dirname,
       warnOnUnsupportedTypeScriptVersion: false,
     },
@@ -41,6 +41,13 @@ export default [
       'no-plusplus': 'off',
       'no-restricted-syntax': 'off',
       'no-restricted-exports': 'off',
+    },
+  },
+
+  {
+    files: ['tests/**/*.ts', 'vitest.config.ts'],
+    rules: {
+      'import/no-extraneous-dependencies': ['error', { devDependencies: true }],
     },
   },
 ];

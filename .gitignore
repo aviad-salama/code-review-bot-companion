@@ -12,6 +12,11 @@ build/
 .vite/
 *.tsbuildinfo
 
+# Automated test artifacts & coverage reports
+coverage/
+playwright-report/
+test-results/
+
 # Prisma generated client & local DB files
 generated/
 **/generated/prisma/
