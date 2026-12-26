@@ -191,4 +191,22 @@ describe('generateStructuredJson', () => {
     expect(result.modelUsed).toBe('gemini-3.8-flash');
     expect(generateContentMock).toHaveBeenCalledTimes(2);
   });
+
+  it('aborts immediately without falling back when caller abortSignal is triggered', async () => {
+    const controller = new AbortController();
+    generateContentMock.mockImplementationOnce(
+      () => new Promise(() => {}),
+    );
+
+    const pendingResult = generateStructuredJson({
+      prompt: 'review',
+      responseSchema: dummySchema,
+      abortSignal: controller.signal,
+    });
+
+    controller.abort();
+
+    await expect(pendingResult).rejects.toThrow('Request aborted by client disconnect.');
+    expect(generateContentMock).toHaveBeenCalledTimes(1);
+  });
 });

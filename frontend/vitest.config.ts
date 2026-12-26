@@ -11,6 +11,12 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    environmentOptions: {
+      jsdom: {
+        // Explicitly document the test origin so relative /api/* requests match Vite's dev URL.
+        url: 'http://localhost:5173',
+      },
+    },
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
     clearMocks: true,

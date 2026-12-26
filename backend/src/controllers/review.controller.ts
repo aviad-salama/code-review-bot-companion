@@ -90,16 +90,31 @@ export async function analyzeCodebaseHandler(
       res.flushHeaders();
       streamStarted = true;
 
-      const session = await createReviewSession(projectName, rawFiles, {
-        clientFilteredOutFiles,
-        forceIncludePaths,
-        onProgress: (event) => {
-          writeSseEvent(res, 'progress', event);
-        },
-      });
+      const abortController = new AbortController();
+      const handleClientDisconnect = (): void => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      };
+      res.on('close', handleClientDisconnect);
 
-      writeSseEvent(res, 'complete', session);
-      res.end();
+      try {
+        const session = await createReviewSession(projectName, rawFiles, {
+          clientFilteredOutFiles,
+          forceIncludePaths,
+          abortSignal: abortController.signal,
+          onProgress: (event) => {
+            writeSseEvent(res, 'progress', event);
+          },
+        });
+
+        if (!abortController.signal.aborted) {
+          writeSseEvent(res, 'complete', session);
+          res.end();
+        }
+      } finally {
+        res.off('close', handleClientDisconnect);
+      }
       return;
     }
 

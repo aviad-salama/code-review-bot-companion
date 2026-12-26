@@ -31,6 +31,7 @@ export interface CreateReviewOptions {
   clientFilteredOutFiles?: FilteredOutFile[];
   forceIncludePaths?: Set<string>;
   onProgress?: ProgressCallback;
+  abortSignal?: AbortSignal;
 }
 
 export interface CriterionOverrideInput {
@@ -153,7 +154,7 @@ export async function createReviewSession(
   options: CreateReviewOptions = {},
 ): Promise<ReviewSession> {
   const clientFilteredOutFiles = options.clientFilteredOutFiles ?? [];
-  const { forceIncludePaths, onProgress } = options;
+  const { forceIncludePaths, onProgress, abortSignal } = options;
 
   notifyProgress(
     onProgress,
@@ -182,7 +183,7 @@ export async function createReviewSession(
     PROGRESS_STATUS.SUCCESS,
   );
 
-  const inspection = await runCodeInspection(includedFiles, onProgress);
+  const inspection = await runCodeInspection(includedFiles, onProgress, abortSignal);
 
   notifyProgress(
     onProgress,

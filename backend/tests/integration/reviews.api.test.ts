@@ -149,7 +149,8 @@ describe('Reviews API integration', () => {
 
       const response = await request(app)
         .post('/api/reviews/analyze')
-        .attach('files', Buffer.from('export const ok = true;'), 'app.ts');
+        .field('paths', 'demo/src/index.ts')
+        .attach('files', Buffer.from('export const ok = true;\nexport const two = 2;'), 'index.ts');
 
       expect(response.status).toBe(201);
       expect((response.body as ReviewSession).projectName).toBe('Uploaded Project');
